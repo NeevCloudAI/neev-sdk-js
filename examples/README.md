@@ -164,7 +164,7 @@ NEEV_SNAPSHOT_NAME=fs-demo npx tsx examples/filesystem-snapshot.ts
 ```
 → `[fs-snapshot] created sandbox …` → `[fs-snapshot] wrote demo/message.txt` → `[fs-snapshot] filesystem snapshot pending: … (status=Pending)` → `[fs-snapshot] ready: id=… type=filesystem status=Ready` → `[fs-snapshot] full snapshot pending: …` → `[fs-snapshot] ready: id=… type=full status=Ready` → `2 snapshot(s) of fs-snapshot-demo-…:` with one line per snapshot (`*` marks the ones just created) → `[fs-snapshot] deleting snapshot …` (×2) → `[fs-snapshot] deleting sandbox …`.
 
-Set `NEEV_SANDBOX=<name or id>` to snapshot an existing, running sandbox instead (it is not deleted; its `/workspace` needs at least one file, since the API refuses a filesystem snapshot of an empty workspace), and `NEEV_KEEP_SNAPSHOTS=1` to keep the snapshots. With `NEEV_SNAPSHOT_TYPE=bogus` it prints the API's error (`BadRequestError: HTTP 400 validation_error: …`) and exits 1.
+Set `NEEV_SANDBOX=<name or id>` to snapshot an existing, running sandbox instead (it is not deleted; its `/workspace` needs at least one file, since a filesystem snapshot of an empty workspace fails), and `NEEV_KEEP_SNAPSHOTS=1` to keep the snapshots. With `NEEV_SNAPSHOT_TYPE=bogus` it prints the API's error (`BadRequestError: HTTP 400 validation_error: …`) and exits 1.
 
 **2. Streaming exec**
 ```sh
@@ -238,7 +238,6 @@ npx tsx examples/agents/genkit.ts
 | `NEEV_API_KEY` | all | — (required) |
 | `NEEV_ORG_ID` | all | — (required) |
 | `NEEV_PROJECT_ID` | all | — (required) |
-| `NEEV_BASE_URL` | all | `https://api.ai.neevcloud.com/agent` |
 | `NEEV_SANDBOX` | `filesystem-snapshot.ts` | unset (creates and deletes its own sandbox); a name or id snapshots that existing sandbox |
 | `NEEV_SNAPSHOT_NAME` | `filesystem-snapshot.ts` | unnamed |
 | `NEEV_SNAPSHOT_TYPE` | `filesystem-snapshot.ts` | `filesystem` |

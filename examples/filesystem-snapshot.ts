@@ -8,11 +8,10 @@
  *
  * Environment (beyond NEEV_API_KEY, NEEV_ORG_ID, NEEV_PROJECT_ID):
  *   NEEV_SANDBOX         name or id of an existing, running sandbox to snapshot.
- *                        Its /workspace must hold at least one file: the API
- *                        refuses a filesystem snapshot of an empty workspace.
+ *                        Its /workspace must hold at least one file: a
+ *                        filesystem snapshot of an empty workspace fails.
  *                        Unset: the example creates a sandbox, writes a file to
  *                        /workspace, and deletes the sandbox at the end.
- *   NEEV_BASE_URL        API URL (default: the production API)
  *   NEEV_SNAPSHOT_NAME   name for the filesystem snapshot; the full one gets the
  *                        same name with "-full" appended
  *   NEEV_SNAPSHOT_TYPE   type of the first snapshot (default "filesystem"); set an
@@ -41,8 +40,8 @@ const keepSnapshots = process.env.NEEV_KEEP_SNAPSHOTS === "1";
 
 const log = (message: string): void => console.error(`[fs-snapshot] ${message}`);
 
-// Creates a snapshot, records its id for cleanup, and polls get-snapshot until it
-// is Ready (waitForSnapshot throws if the capture fails or times out).
+// Creates a snapshot, records its id for cleanup, and waits until it is Ready.
+// waitForSnapshot throws if the capture fails or does not finish in time.
 async function snapshotAndWait(
   sandbox: Sandbox,
   type: SnapshotType,
@@ -77,7 +76,7 @@ async function main(): Promise<void> {
       log("wrote demo/message.txt");
     }
 
-    // 1. Filesystem-only snapshot.
+    // 1. Snapshot of type NEEV_SNAPSHOT_TYPE ("filesystem" by default).
     const fsSnap = await snapshotAndWait(sandbox, snapshotType, snapshotName, created);
     if (fsSnap.snapshot_type !== snapshotType) {
       throw new Error(`expected snapshot_type ${snapshotType}, got ${fsSnap.snapshot_type}`);
@@ -97,8 +96,8 @@ async function main(): Promise<void> {
       console.log(`${mark} ${snap.id}  ${type}  ${status}  ${snap.name ?? ""}`);
     }
   } finally {
-    // Snapshots count against the project quota, so delete them unless asked not
-    // to; then delete the sandbox if this example created it.
+    // Delete the snapshots (they count toward the project's snapshot quota) unless
+    // NEEV_KEEP_SNAPSHOTS=1, then the sandbox if this example created it.
     if (!keepSnapshots) {
       for (const id of created) {
         log(`deleting snapshot ${id}`);
