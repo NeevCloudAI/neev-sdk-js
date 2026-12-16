@@ -46,6 +46,7 @@ No model needed: these use only the SDK.
 | [`labels.ts`](./labels.ts) | Label two sandboxes at create, `list({ labels })` by one label and by two, print `sandbox.labels`, delete both | `npx tsx examples/labels.ts` |
 | [`byoi-create.ts`](./byoi-create.ts) | Bring Your Own Image: `create({ image, command })` from a public OCI image → wait for Ready → exec | `npx tsx examples/byoi-create.ts` |
 | [`snapshot-fork-rollback.ts`](./snapshot-fork-rollback.ts) | Snapshot a sandbox → fork a new one from it → roll the original back in place | `npx tsx examples/snapshot-fork-rollback.ts` |
+| [`filesystem-snapshot.ts`](./filesystem-snapshot.ts) | Filesystem-only snapshot (`snapshot_type: "filesystem"`, `/workspace` without memory) → wait for Ready → a `full` one for contrast → list snapshots with their types. Set `NEEV_SANDBOX` to snapshot an existing sandbox instead of a new one | `npx tsx examples/filesystem-snapshot.ts` |
 | [`update-resize-egress.ts`](./update-resize-egress.ts) | Update a running sandbox in place: resize cpu/memory + re-scope egress in one `update()` call (single PATCH), then edit the allow-list with `egress_add` / `egress_remove` | `npx tsx examples/update-resize-egress.ts` |
 | [`docker.ts`](./docker.ts) | Docker template: `docker run --network=host hello-world` | `npx tsx examples/docker.ts` |
 | [`upload-download.ts`](./upload-download.ts) | `files.uploadFile` a large local file in resumable chunks with progress, then `files.downloadFile` it back | `npx tsx examples/upload-download.ts` |
@@ -156,6 +157,15 @@ npx tsx examples/agent-snapshot-fork-rollback.ts
 ```
 → `ready: …` → `snapshot … is Ready` → `agent snapshots: before-change` → `forked: … (…)` → `fork has: modified state` → `after rollback, snapshot-demo (…) has: original state`.
 
+**1h. Filesystem-only snapshot**
+
+```sh
+NEEV_SNAPSHOT_NAME=fs-demo npx tsx examples/filesystem-snapshot.ts
+```
+→ `[fs-snapshot] created sandbox …` → `[fs-snapshot] wrote demo/message.txt` → `[fs-snapshot] filesystem snapshot pending: … (status=Pending)` → `[fs-snapshot] ready: id=… type=filesystem status=Ready` → `[fs-snapshot] full snapshot pending: …` → `[fs-snapshot] ready: id=… type=full status=Ready` → `2 snapshot(s) of fs-snapshot-demo-…:` with one line per snapshot (`*` marks the ones just created) → `[fs-snapshot] deleting snapshot …` (×2) → `[fs-snapshot] deleting sandbox …`.
+
+Set `NEEV_SANDBOX=<name or id>` to snapshot an existing, running sandbox instead (it is not deleted; its `/workspace` needs at least one file, since the API refuses a filesystem snapshot of an empty workspace), and `NEEV_KEEP_SNAPSHOTS=1` to keep the snapshots. With `NEEV_SNAPSHOT_TYPE=bogus` it prints the API's error (`BadRequestError: HTTP 400 validation_error: …`) and exits 1.
+
 **2. Streaming exec**
 ```sh
 npx tsx examples/streaming-exec.ts
@@ -228,6 +238,11 @@ npx tsx examples/agents/genkit.ts
 | `NEEV_API_KEY` | all | — (required) |
 | `NEEV_ORG_ID` | all | — (required) |
 | `NEEV_PROJECT_ID` | all | — (required) |
+| `NEEV_BASE_URL` | all | `https://api.ai.neevcloud.com/agent` |
+| `NEEV_SANDBOX` | `filesystem-snapshot.ts` | unset (creates and deletes its own sandbox); a name or id snapshots that existing sandbox |
+| `NEEV_SNAPSHOT_NAME` | `filesystem-snapshot.ts` | unnamed |
+| `NEEV_SNAPSHOT_TYPE` | `filesystem-snapshot.ts` | `filesystem` |
+| `NEEV_KEEP_SNAPSHOTS` | `filesystem-snapshot.ts` | unset (snapshots are deleted at the end); `1` keeps them |
 | `NEEV_AGENT_TEMPLATE` | `create-agent.ts`, `agent-ports-audit.ts`, `agent-auto-resume.ts`, `agent-snapshot-fork-rollback.ts` | `claude-code` |
 | `NEEV_INFERENCE_API_KEY` | model examples | falls back to `NEEV_API_KEY` |
 | `NEEV_INFERENCE_BASE_URL` | model examples | `https://inference.ai.neevcloud.com/v1` |
