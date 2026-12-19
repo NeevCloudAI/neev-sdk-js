@@ -1541,7 +1541,7 @@ Exported from the `@neevcloud/sdk/agent-tools` subpath (`src/agent-tools.ts`), n
 | `FatalGuard` | class | Per-run guard for frameworks that would hand a thrown error to the model; see below. |
 | `FATAL_ERROR` | const `string` | `"The sandbox call failed and the run is stopping."`, the error a `FatalGuard` answers with; identical to the Python SDK's. |
 | `FATAL_RESULT` | const `Readonly<ToolErrorResult>` | `{ error: FATAL_ERROR }`; frozen; the same object every time a `FatalGuard` answers. |
-| `ToolName` | type alias (union) | `"run_command" \| "write_file" \| "read_file" \| "expose_port" \| "checkpoint" \| "rollback" \| "start_process" \| "read_process_output" \| "stop_process" \| "stat_path" \| "move_path" \| "delete_path" \| "list_processes"`. |
+| `ToolName` | type alias (union) | `"run_command" \| "write_file" \| "read_file" \| "expose_port" \| "checkpoint" \| "rollback" \| "start_process" \| "read_process_output" \| "stop_process" \| "stat_path" \| "move_path" \| "delete_path" \| "list_processes" \| "computer_screenshot" \| "computer_click" \| "computer_type" \| "computer_key"`. |
 | `ToolErrorResult` | interface (type) | `{ error: string }`. |
 | `ToolResult` | type alias (union) | Every `*ToolResult` plus `ToolErrorResult`. |
 | `RunCommandToolArgs` / `RunCommandToolResult` | interface (type) | `{ command, cwd?, timeout_s? }` → `{ exit_code, stdout, stderr }`. |
@@ -1557,6 +1557,11 @@ Exported from the `@neevcloud/sdk/agent-tools` subpath (`src/agent-tools.ts`), n
 | `MovePathToolArgs` / `MovePathToolResult` | interface (type) | `{ source, destination }` → `{ ok: true }`. |
 | `DeletePathToolArgs` / `DeletePathToolResult` | interface (type) | `{ path, recursive? }` → `{ ok: true }`. |
 | `ListProcessesToolArgs` / `ListProcessesToolResult` / `ListedProcess` | type alias / interface (type) | `{}` → `{ processes: [{ process_id, command, state, exit_code? }] }`. |
+| `ComputerScreenshotToolArgs` / `ComputerScreenshotToolResult` | interface (type) | `{ format?, quality? }` → `{ data, media_type, width, height }`, `data` in base64. |
+| `ComputerClickToolArgs` / `ComputerClickToolResult` | interface / type alias (type) | `{ x, y, button?, double? }` → `{ x, y }`, where the pointer ended up. |
+| `ComputerTypeToolArgs` / `ComputerKeyToolArgs` / `ComputerInputToolResult` | interface (type) | `{ text }` / `{ key }` → `{ ok: true }`. |
+| `isScreenshotResult(result)` | function | True when a `ToolResult` is a `ComputerScreenshotToolResult`. |
+| `screenshotText(result)` | function | The display-size line the adapters send beside a screenshot image. |
 
 ### `new SandboxTools(sandbox, options?)`
 
@@ -1567,7 +1572,7 @@ constructor(
 )
 ```
 
-Opt-in tools (`expose_port`; `checkpoint`/`rollback`; `start_process`/`read_process_output`/`stop_process`/`list_processes`) refuse with `{ error: "<name> is not enabled for this agent" }` unless enabled. All methods are bound to the instance.
+Opt-in tools (`expose_port`; `checkpoint`/`rollback`; `start_process`/`read_process_output`/`stop_process`/`list_processes`) refuse with `{ error: "<name> is not enabled for this agent" }` unless enabled. The computer-use tools refuse the same way unless the instance came from `SandboxTools.create(sandbox, options?)` on a sandbox whose `sandbox.computer.isEnabled()` is true; `create` treats a failed check as no desktop. All methods are bound to the instance.
 
 | Method | Returns | Notes |
 | ------ | ------- | ----- |
@@ -1587,6 +1592,9 @@ Opt-in tools (`expose_port`; `checkpoint`/`rollback`; `start_process`/`read_proc
 | `readProcessOutput(args)` | `Promise<ReadProcessOutputToolResult \| ToolErrorResult>` | `wait_s` clamped to 0–60 (default 0) waits for a running process to exit first; `exit_code` is absent while running or once the status has expired. |
 | `stopProcess(args)` | `Promise<StopProcessToolResult \| ToolErrorResult>` | SIGTERM; `ok` is false if it had already exited. |
 | `listProcesses(args?)` | `Promise<ListProcessesToolResult \| ToolErrorResult>` | `command` is the program and args joined with spaces, or the command given to `start_process` for an `sh -lc` process; `exit_code` only once exited. |
+| `computerScreenshot(args?)` | `Promise<ComputerScreenshotToolResult \| ToolErrorResult>` | JPEG by default, `quality` clamped to 1–100 (default 80) and ignored for PNG; the size comes from `sandbox.computer.status()`, and a display without one → `{ error: "the desktop is not ready; try again shortly" }`. |
+| `computerClick(args)` | `Promise<ComputerClickToolResult \| ToolErrorResult>` | `button` left by default; a click outside the display is an error result. |
+| `computerType(args)` / `computerKey(args)` | `Promise<ComputerInputToolResult \| ToolErrorResult>` | In every computer tool, `ComputerUseNotEnabledError` becomes its message as an error result, and a 503 for a desktop that is down (`display_unavailable`, `desktop_unavailable`) becomes the not-ready error result; other 503s throw. |
 
 Argument handling:
 

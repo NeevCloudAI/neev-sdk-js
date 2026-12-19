@@ -19,6 +19,7 @@ field, see the [API inventory](./api-inventory.md).
   - [Files](#files): `sandbox.files`
   - [Terminals and SSH](#terminals-and-ssh): `sandbox.pty`, `sandbox.ssh`
   - [Code interpreter](#code-interpreter): `sandbox.code`
+  - [Computer use](#computer-use): `sandbox.computer`
   - [Low-level connection](#low-level-connection)
 - [Agents](#agents): [`neev.agents`](#neevagents), [Agent templates](#agent-templates), [`Agent` handle](#agent-handle)
 - [Agent tools](#agent-tools): [The tool contract](#the-tool-contract), [Framework adapters](#framework-adapters)
@@ -574,14 +575,43 @@ const ctx = await sandbox.code.createContext({ cwd: "project" });
 await sandbox.code.run("import os; print(os.getcwd())", { context: ctx });
 ```
 
+### Computer use
+
+Sandboxes created with `desktop: { enabled: true }` have a desktop. Elsewhere, every
+`sandbox.computer` call throws `ComputerUseNotEnabledError`. Coordinates are display
+pixels; every method also takes `{ signal }`.
+
+| Method | Returns | Summary |
+| ------ | ------- | ------- |
+| `isEnabled()` | `Promise<boolean>` | Whether the sandbox has a desktop; checked once and cached, like every call's own check. |
+| `status(options?)` | `Promise<ComputerUseStatus>` | `ready`, and the `display` size once it is up. |
+| `screenshot(options?)` | `Promise<Screenshot>` | The whole screen as `{ data, contentType }`; `{ format?: "png" \| "jpeg", quality? }`. |
+| `move(x, y, options?)` | `Promise<ComputerUsePoint>` | Moves the pointer; returns where it ended up, `{ x, y }`. |
+| `click(x, y, options?)` | `Promise<ComputerUsePoint>` | Clicks; `{ button?, double? }`. Returns the pointer `{ x, y }`. |
+| `drag(x, y, toX, toY, options?)` | `Promise<ComputerUsePoint>` | Presses, moves and releases; `{ button? }`. Returns the pointer `{ x, y }`. |
+| `scroll(x, y, direction, options?)` | `Promise<ComputerUsePoint>` | Scrolls `up`, `down`, `left` or `right`; `{ amount? }` notches. Returns the pointer `{ x, y }`. |
+| `type(text, options?)` | `Promise<void>` | Types up to 4096 characters into the focused window. |
+| `key(key, options?)` | `Promise<void>` | Presses a key or combination, such as `enter` or `ctrl+l`. |
+| `batch(steps, options?)` | `Promise<ComputerUseBatchResult>` | Up to 32 steps in one call. A step that fails while running stops the batch and sets `failedAt` and `error`; a malformed batch (an invalid step, more than 32 steps, too much typed text) throws its 4xx. |
+
+```ts
+const result = await sandbox.computer.batch([
+  { action: "click", x: 640, y: 60 },
+  { action: "type", text: "news" },
+  { action: "key", key: "enter" },
+  { action: "wait", wait_ms: 500 },
+  { action: "screenshot" },
+]);
+```
+
 ### Low-level connection
 
 Listed for completeness; prefer the handle methods above.
 
 | API | Summary |
 | --- | ------- |
-| `neev.createSandboxConnection(connectUrl)` | Returns a `SandboxConnection` to one sandbox's runtime, with `exec`, `execStream`, and `files`, `processes`, `code` and `pty`. It doesn't wait for the sandbox to be Ready. |
-| `SandboxFiles`, `SandboxProcesses`, `SandboxCode`, `SandboxPty` | The facades behind `sandbox.files`, `.processes`, `.code` and `.pty`. |
+| `neev.createSandboxConnection(connectUrl)` | Returns a `SandboxConnection` to one sandbox's runtime, with `exec`, `execStream`, and `files`, `processes`, `code`, `computer` and `pty`. It doesn't wait for the sandbox to be Ready. |
+| `SandboxFiles`, `SandboxProcesses`, `SandboxCode`, `SandboxComputer`, `SandboxPty` | The facades behind `sandbox.files`, `.processes`, `.code`, `.computer` and `.pty`. |
 | `openSshTunnel(connection, options?)` | The function behind `sandbox.ssh()`. |
 
 ```ts
@@ -715,6 +745,7 @@ Guide: [Agent tools](./agent-tools.md). Full symbol list:
 | Member | Returns | Summary |
 | ------ | ------- | ------- |
 | `new SandboxTools(sandbox, options?)` | | Binds the tools to a sandbox; `options` = `{ allowPreview?, allowRollback?, allowProcesses? }`, all off by default. |
+| `SandboxTools.create(sandbox, options?)` | `Promise<SandboxTools>` | Like `new`, plus the computer-use tools when the sandbox reports a desktop; a failed check leaves them out. |
 | `tools.names()` | `ToolName[]` | The enabled tools, in contract order. |
 | `tools.specs()` | `ToolSpec[]` | One `{ name, title, description, parameters, call(args) }` per enabled tool. |
 | `tools.call(name, args)` | `Promise<ToolResult>` | Runs a tool call from the model. An unknown or disabled tool, or bad arguments, resolve to `{ error }`. |
@@ -731,6 +762,7 @@ Guide: [Agent tools](./agent-tools.md). Full symbol list:
 | `expose_port` | `exposePort({ port })` | `allowPreview` |
 | `checkpoint` / `rollback` | `checkpoint({ label? })` / `rollback({ checkpoint_id })` | `allowRollback` |
 | `start_process` / `read_process_output` / `stop_process` / `list_processes` | `startProcess({ command, cwd? })` / `readProcessOutput({ process_id, cursor?, wait_s? })` / `stopProcess({ process_id })` / `listProcesses()` | `allowProcesses` |
+| `computer_screenshot` / `computer_click` / `computer_type` / `computer_key` | `computerScreenshot({ format?, quality? })` / `computerClick({ x, y, button?, double? })` / `computerType({ text })` / `computerKey({ key })` | `SandboxTools.create` on a sandbox with a desktop |
 
 ```ts
 import { DESCRIPTIONS, PARAMETERS, SandboxTools } from "@neevcloud/sdk/agent-tools";
@@ -754,6 +786,9 @@ const result = await tools.call("run_command", { command: "npm test", timeout_s:
 - `toOpenAIAgents`: a sandbox call that throws ends `run`.
 - `toAiSdk`: pass `abortSignal: guard.signal`, and call `guard.raiseIfFailed()` after the
   run, also when it throws.
+- Every adapter returns `computer_screenshot` to the model as an image plus a line of text
+  with the display size: an MCP image block for Claude, an image output for OpenAI Agents,
+  and `toModelOutput` content for the AI SDK.
 
 ```ts
 import { generateText, stepCountIs } from "ai";

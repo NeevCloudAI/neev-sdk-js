@@ -1,5 +1,6 @@
 import type { Scope } from "./client.js";
 import { SandboxCode } from "./code.js";
+import { SandboxComputer } from "./computer.js";
 import { NeevError } from "./errors.js";
 import { SandboxProcesses } from "./processes.js";
 import { SandboxPty } from "./pty.js";
@@ -75,6 +76,8 @@ export class Sandbox {
   private codeProxy?: SandboxCode;
   // Cached pty facade; its connection is resolved lazily on first use.
   private ptyProxy?: SandboxPty;
+  // Cached computer-use facade, so its capability check runs once per sandbox.
+  private computerProxy?: SandboxComputer;
 
   constructor(sandboxes: Sandboxes, data: SandboxData, scope?: Scope) {
     this.sandboxes = sandboxes;
@@ -173,6 +176,15 @@ export class Sandbox {
       this.codeProxy = new SandboxCode(() => this.ensureConnection());
     }
     return this.codeProxy;
+  }
+
+  // Sees and drives the sandbox's desktop. Needs a sandbox created with
+  // `desktop: { enabled: true }`; elsewhere every call throws ComputerUseNotEnabledError.
+  get computer(): SandboxComputer {
+    if (!this.computerProxy) {
+      this.computerProxy = new SandboxComputer(() => this.ensureConnection());
+    }
+    return this.computerProxy;
   }
 
   // Interactive PTY sessions on this sandbox's runtime. Like `files`, the connection

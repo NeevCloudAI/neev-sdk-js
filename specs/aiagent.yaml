@@ -2104,6 +2104,7 @@ components:
         resources: {$ref: '#/components/schemas/SandboxResources'}
         phase: {$ref: '#/components/schemas/SandboxPhase'}
         labels: {$ref: '#/components/schemas/SandboxLabels'}
+        desktop: {$ref: '#/components/schemas/SandboxDesktop'}
         addressable: {type: boolean, description: "Whether the sandbox can be reached by name yet. Briefly false after a sandbox is created; a call made before it turns true is refused and is worth retrying."}
         connect_url: {type: string, nullable: true, description: "Public URL the SDK calls (API key + X-Sandbox-Id). null when not configured."}
         replicas:
@@ -2201,6 +2202,19 @@ components:
       maxProperties: 16
       additionalProperties: {type: string, maxLength: 63}
       example: {team: payments, ci-run: "4821"}
+    SandboxDesktop:
+      type: object
+      description: |
+        A desktop for computer use: a screen the sandbox's apps draw on, driven through
+        the computer-use API. Fixed when the sandbox is created. A desktop needs at least
+        2 GB of memory and counts toward it. When the template turns it on and the
+        sandbox is too small, the sandbox is created without one.
+      required: [enabled]
+      properties:
+        enabled:
+          type: boolean
+          description: Whether the sandbox has a desktop.
+      example: {enabled: true}
     CreateSandboxRequest:
       type: object
       properties:
@@ -2223,6 +2237,7 @@ components:
         resources: {$ref: '#/components/schemas/SandboxResources'}
         egress: {$ref: '#/components/schemas/SandboxEgressConfig'}
         labels: {$ref: '#/components/schemas/SandboxLabels'}
+        desktop: {$ref: '#/components/schemas/SandboxDesktop'}
         sandbox_template_id:
           type: string
           minLength: 1

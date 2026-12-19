@@ -8,7 +8,13 @@ import {
   tool,
 } from "@anthropic-ai/claude-agent-sdk";
 import { z } from "zod";
-import { FATAL_RESULT, FatalGuard, type SandboxTools } from "../agent-tools.js";
+import {
+  FATAL_RESULT,
+  FatalGuard,
+  type SandboxTools,
+  isScreenshotResult,
+  screenshotText,
+} from "../agent-tools.js";
 import { NeevError } from "../errors.js";
 
 const PREFIX = "mcp__neev__";
@@ -63,6 +69,14 @@ export function toClaude(tools: SandboxTools): ClaudeTools {
           z.fromJSONSchema(structuredClone(spec.parameters)) as unknown as AnyZodRawShape,
           async (args) => {
             const result = await guard.call(spec, args);
+            if (isScreenshotResult(result)) {
+              return {
+                content: [
+                  { type: "image" as const, data: result.data, mimeType: result.media_type },
+                  { type: "text" as const, text: screenshotText(result) },
+                ],
+              };
+            }
             const content = [{ type: "text" as const, text: JSON.stringify(result) }];
             return result === FATAL_RESULT ? { content, isError: true } : { content };
           },

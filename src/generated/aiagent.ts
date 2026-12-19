@@ -848,6 +848,7 @@ export interface components {
             resources?: components["schemas"]["SandboxResources"];
             phase: components["schemas"]["SandboxPhase"];
             labels?: components["schemas"]["SandboxLabels"];
+            desktop?: components["schemas"]["SandboxDesktop"];
             /** @description Whether the sandbox can be reached by name yet. Briefly false after a sandbox is created; a call made before it turns true is refused and is worth retrying. */
             addressable?: boolean;
             /** @description Public URL the SDK calls (API key + X-Sandbox-Id). null when not configured. */
@@ -948,6 +949,19 @@ export interface components {
         SandboxLabels: {
             [key: string]: string;
         };
+        /**
+         * @description A desktop for computer use: a screen the sandbox's apps draw on, driven through
+         *     the computer-use API. Fixed when the sandbox is created. A desktop needs at least
+         *     2 GB of memory and counts toward it. When the template turns it on and the
+         *     sandbox is too small, the sandbox is created without one.
+         * @example {
+         *       "enabled": true
+         *     }
+         */
+        SandboxDesktop: {
+            /** @description Whether the sandbox has a desktop. */
+            enabled: boolean;
+        };
         CreateSandboxRequest: {
             /**
              * @description Sandbox name. Optional — when omitted, the server generates one (a
@@ -968,6 +982,7 @@ export interface components {
             resources?: components["schemas"]["SandboxResources"];
             egress?: components["schemas"]["SandboxEgressConfig"];
             labels?: components["schemas"]["SandboxLabels"];
+            desktop?: components["schemas"]["SandboxDesktop"];
             /** @description Catalogue template id. Mutually exclusive with `image`. */
             sandbox_template_id?: string;
             /**

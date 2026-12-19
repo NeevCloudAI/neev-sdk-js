@@ -11,7 +11,7 @@ import { describe, expect, it } from "vitest";
 import { PARAMETERS } from "../../src/agent-tools.js";
 import { toOpenAIAgents } from "../../src/agent-tools/openai-agents.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, fakeTools } from "./sandbox.js";
+import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
 
 setTracingDisabled(true);
 
@@ -19,15 +19,15 @@ setTracingDisabled(true);
 const invoke = async (built: FunctionTool[], name: string, raw: string): Promise<string> =>
   (await built.find((t) => t.name === name)?.invoke(new RunContext(), raw)) as string;
 
-// A model that calls read_file once with raw arguments, then answers; keeps every input it was sent.
-function scriptedModel(raw: string) {
+// A model that calls a tool once with raw arguments, then answers; keeps every input it was sent.
+function scriptedModel(raw: string, name = "read_file") {
   const steps = [
     {
       output: [
         {
           type: "function_call",
           callId: "c1",
-          name: "read_file",
+          name,
           arguments: raw,
           status: "completed",
         },
@@ -76,6 +76,32 @@ describe("toOpenAIAgents", () => {
       content: "content",
     });
     expect(calls).toEqual([["read", "a.txt"]]);
+  });
+
+  it("returns a screenshot as an image output with the display size", async () => {
+    const { tools, calls } = await fakeComputerTools();
+    const built = toOpenAIAgents(tools);
+    expect(
+      await built.find((t) => t.name === "computer_screenshot")?.invoke(new RunContext(), "{}"),
+    ).toEqual([
+      { type: "image", image: { data: "AQL/", mediaType: "image/jpeg" } },
+      { type: "text", text: SCREENSHOT_TEXT },
+    ]);
+    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+  });
+
+  it("hands the screenshot to the model as an input image", async () => {
+    const { tools } = await fakeComputerTools();
+    const model = scriptedModel("{}", "computer_screenshot");
+    await new Runner().run(
+      new Agent({ name: "a", model: model as never, tools: toOpenAIAgents(tools) }),
+      "go",
+    );
+    const sent = model.inputs[1] as Array<{ type: string; output: unknown }>;
+    expect(sent.find((i) => i.type === "function_call_result")?.output).toEqual([
+      { type: "input_image", image: "data:image/jpeg;base64,AQL/" },
+      { type: "input_text", text: SCREENSHOT_TEXT },
+    ]);
   });
 
   it("returns invalid arguments to the model without a sandbox call", async () => {

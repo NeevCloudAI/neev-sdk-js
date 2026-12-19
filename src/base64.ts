@@ -10,7 +10,12 @@ export function decodeBase64(value: string): Uint8Array {
 // Encodes a UTF-8 string as base64 using the runtime's global btoa. Used for the
 // resumable upload's Upload-Metadata header values.
 export function encodeBase64(value: string): string {
+  return bytesToBase64(new TextEncoder().encode(value));
+}
+
+// Encodes bytes as base64, such as a screenshot handed to a model.
+export function bytesToBase64(bytes: Uint8Array): string {
   let binary = "";
-  for (const byte of new TextEncoder().encode(value)) binary += String.fromCharCode(byte);
+  for (const byte of bytes) binary += String.fromCharCode(byte);
   return btoa(binary);
 }

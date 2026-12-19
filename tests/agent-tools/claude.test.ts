@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { FATAL_ERROR, PARAMETERS, TITLES } from "../../src/agent-tools.js";
 import { type ClaudeOptions, type ClaudeQuery, toClaude } from "../../src/agent-tools/claude.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, fakeTools } from "./sandbox.js";
+import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
 
 // Connects an MCP client to the in-process server, the way the Claude Code CLI reaches it.
 async function connect(options: ClaudeOptions) {
@@ -97,6 +97,26 @@ describe("toClaude", () => {
     expect(calls).toEqual([
       ["exec", "sh", { args: ["-lc", "echo hi"], cwd: undefined, timeoutMs: 60_000 }],
     ]);
+  });
+
+  it("returns a screenshot to Claude as an image with the display size", async () => {
+    const { tools, calls } = await fakeComputerTools();
+    const client = await connect(toClaude(tools).options());
+    const res = await client.callTool({ name: "computer_screenshot", arguments: {} });
+    expect(res.isError).toBeFalsy();
+    expect(res.content).toEqual([
+      { type: "image", data: "AQL/", mimeType: "image/jpeg" },
+      { type: "text", text: SCREENSHOT_TEXT },
+    ]);
+    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+  });
+
+  it("returns the other computer tools' results as JSON text", async () => {
+    const { tools, calls } = await fakeComputerTools();
+    const client = await connect(toClaude(tools).options());
+    const res = await client.callTool({ name: "computer_key", arguments: { key: "enter" } });
+    expect(res.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
+    expect(calls).toEqual([["key", "enter"]]);
   });
 
   it("returns arguments outside the schema to Claude without a sandbox call", async () => {

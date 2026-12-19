@@ -212,5 +212,89 @@
     "properties": {},
     "required": [],
     "additionalProperties": false
+  },
+  "computer_screenshot": {
+    "type": "object",
+    "properties": {
+      "format": {
+        "type": "string",
+        "description": "Image format. jpeg is smaller; png is exact.",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "default": "jpeg"
+      },
+      "quality": {
+        "type": "integer",
+        "description": "JPEG quality, 1 to 100.",
+        "minimum": 1,
+        "maximum": 100,
+        "default": 80
+      }
+    },
+    "required": [],
+    "additionalProperties": false
+  },
+  "computer_click": {
+    "type": "object",
+    "properties": {
+      "x": {
+        "type": "integer",
+        "description": "Horizontal position in pixels from the left edge.",
+        "minimum": 0
+      },
+      "y": {
+        "type": "integer",
+        "description": "Vertical position in pixels from the top edge.",
+        "minimum": 0
+      },
+      "button": {
+        "type": "string",
+        "description": "Mouse button.",
+        "enum": [
+          "left",
+          "right",
+          "middle"
+        ],
+        "default": "left"
+      },
+      "double": {
+        "type": "boolean",
+        "description": "Double-click.",
+        "default": false
+      }
+    },
+    "required": [
+      "x",
+      "y"
+    ],
+    "additionalProperties": false
+  },
+  "computer_type": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string",
+        "description": "Text to type."
+      }
+    },
+    "required": [
+      "text"
+    ],
+    "additionalProperties": false
+  },
+  "computer_key": {
+    "type": "object",
+    "properties": {
+      "key": {
+        "type": "string",
+        "description": "Key name or combination joined with +."
+      }
+    },
+    "required": [
+      "key"
+    ],
+    "additionalProperties": false
   }
 }

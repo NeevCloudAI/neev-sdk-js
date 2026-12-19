@@ -26,3 +26,28 @@ export function fakeTools(options: ConstructorParameters<typeof SandboxTools>[1]
 }
 
 export const ALL = { allowPreview: true, allowRollback: true, allowProcesses: true };
+
+// SandboxTools over a fake sandbox with a desktop: screenshots are three JPEG bytes on a 1280x720 display.
+export async function fakeComputerTools() {
+  const calls: unknown[][] = [];
+  const sandbox = {
+    computer: {
+      isEnabled: async () => true,
+      async status() {
+        return { ready: true, display: { kind: "x11", width: 1280, height: 720 } };
+      },
+      async screenshot(options: unknown) {
+        calls.push(["screenshot", options]);
+        return { data: new Uint8Array([1, 2, 255]), contentType: "image/jpeg" };
+      },
+      async key(key: string) {
+        calls.push(["key", key]);
+        if (key === "boom") throw authError();
+      },
+    },
+  };
+  return { tools: await SandboxTools.create(sandbox as unknown as Sandbox), calls };
+}
+
+export const SCREENSHOT_TEXT =
+  "Screenshot of the 1280x720 display; computer_click takes x and y in these pixels.";
