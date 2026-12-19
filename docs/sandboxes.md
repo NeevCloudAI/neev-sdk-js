@@ -11,6 +11,7 @@ that takes a sandbox id also accepts its name.
 | [Commands and processes](#commands-and-processes) | `sandbox.exec`, `sandbox.processes` | [`processes.ts`](../examples/processes.ts) |
 | [Files](#files) | `sandbox.files` | [`files.ts`](../examples/files.ts) |
 | [Code interpreter](#code-interpreter) | `sandbox.code` | [`code-interpreter.ts`](../examples/code-interpreter.ts) |
+| [Computer use](#computer-use) | `sandbox.computer` | [`computer-use.ts`](../examples/computer-use.ts) |
 | [Terminals and SSH](#terminals-and-ssh) | `sandbox.pty`, `sandbox.ssh()` | [`pty.ts`](../examples/pty.ts) |
 | [Preview URLs](#preview-urls) | `sandbox.getUrl`, `sandbox.exposePort` | [`preview-url.ts`](../examples/preview-url.ts) |
 | [Network egress](#network-egress) | `allowInternet`, `allowEgress`, `egress`, `egress_add` | [`update-resize-egress.ts`](../examples/update-resize-egress.ts) |
@@ -225,6 +226,34 @@ On any other template, every `sandbox.code` call fails with reason
 `interpreter_not_enabled`.
 
 See [`code-interpreter.ts`](../examples/code-interpreter.ts) · [reference](./api-reference.md#code-interpreter)
+
+## Computer use
+
+A sandbox created with `desktop: { enabled: true }` (at least 2 GB of memory) has a
+screen its apps draw on through `DISPLAY`. `sandbox.computer` takes screenshots and
+drives the mouse and keyboard; coordinates are display pixels. The Playwright template
+turns the desktop on by default.
+
+```ts
+const sandbox = await neev.sandboxes.create({
+  sandbox_template_id: "sb-ubuntu-26-04-playwright",
+  desktop: { enabled: true },
+});
+
+console.log(await sandbox.computer.status()); // { ready: true, display: { width, height, ... } }
+await sandbox.computer.click(640, 60);
+await sandbox.computer.type("hello");
+await sandbox.computer.key("enter");
+const shot = await sandbox.computer.screenshot(); // { data: Uint8Array, contentType: "image/png" }
+```
+
+`move`, `click`, `drag` and `scroll` return where the pointer ended up, as `{ x, y }`.
+`batch(steps)` runs up to 32 steps in one call. A step that fails while running stops the
+batch and comes back in `failedAt` and `error` rather than throwing; a malformed batch (an
+invalid step, more than 32 steps, or too much typed text) is refused up front with a 4xx
+and throws. On a sandbox without a desktop, every call throws `ComputerUseNotEnabledError`.
+
+See [`computer-use.ts`](../examples/computer-use.ts) · [reference](./api-reference.md#computer-use)
 
 ## Terminals and SSH
 

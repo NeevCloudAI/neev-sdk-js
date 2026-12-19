@@ -5,6 +5,8 @@
 // sandbox refuses as resource_exhausted resolves to { error } too, since a retry
 // or stopping a process is the model's next move.
 
+import { bytesToBase64 } from "./base64.js";
+import type { ComputerUsePoint, MouseButton, ScreenshotFormat } from "./computer.js";
 import {
   APIConnectionError,
   APIError,
@@ -14,6 +16,7 @@ import {
   NeevError,
   NotFoundError,
   RateLimitError,
+  ServiceUnavailableError,
   apiErrorReasonCode,
 } from "./errors.js";
 import type { ProcessState } from "./processes.js";
@@ -29,8 +32,12 @@ const DEFAULT_TIMEOUT_S = 60;
 const MAX_TIMEOUT_S = 600;
 const MAX_WAIT_S = 60;
 const CHECKPOINT_TIMEOUT_S = 300;
+const DEFAULT_SCREENSHOT_QUALITY = 80;
 
 const TIMEOUT_ERROR = "timed out";
+const DESKTOP_NOT_READY = "the desktop is not ready; try again shortly";
+// The 503 reasons for a desktop that is restarting or not up yet, which a retry outlives.
+const DESKTOP_DOWN_REASONS = ["display_unavailable", "desktop_unavailable"];
 const SILENT_CUT_ERROR =
   "the command printed nothing for about 2 minutes and the connection was cut; it may still be running. Use start_process for long or quiet commands";
 
@@ -48,7 +55,11 @@ export type ToolName =
   | "stat_path"
   | "move_path"
   | "delete_path"
-  | "list_processes";
+  | "list_processes"
+  | "computer_screenshot"
+  | "computer_click"
+  | "computer_type"
+  | "computer_key";
 
 /** Model-facing description of each tool, identical across the NeevCloud SDKs. */
 export const DESCRIPTIONS: Readonly<Record<ToolName, string>> = Object.freeze({
@@ -108,6 +119,17 @@ export const DESCRIPTIONS: Readonly<Record<ToolName, string>> = Object.freeze({
     "List the background processes started in this sandbox, each with its process_id, command, state and exit_code once exited. " +
     "Use it to find a process_id you no longer have. " +
     "An exited process is listed for about 10 minutes.",
+  computer_screenshot:
+    "Take a screenshot of the sandbox desktop and return it as an image, with the display size. " +
+    "Click coordinates are pixels in this image, so take one before clicking and again to check the result.",
+  computer_click:
+    "Click at a point on the sandbox desktop, in screenshot pixels. " +
+    "Take a screenshot first to find the target.",
+  computer_type:
+    "Type text on the sandbox desktop into whatever has keyboard focus. " +
+    "Click the field first; a screenshot shows where focus is.",
+  computer_key:
+    "Press a key or key combination on the sandbox desktop, such as enter, tab, escape, ctrl+a or ctrl+l.",
 });
 
 /** Short human-readable title of each tool, identical across the NeevCloud SDKs. */
@@ -125,6 +147,10 @@ export const TITLES: Readonly<Record<ToolName, string>> = Object.freeze({
   move_path: "Move or rename a path",
   delete_path: "Delete a file or directory",
   list_processes: "List processes",
+  computer_screenshot: "Take a screenshot",
+  computer_click: "Click on the desktop",
+  computer_type: "Type text",
+  computer_key: "Press a key",
 });
 
 /** A JSON Schema object, as found in {@link PARAMETERS}. */
@@ -329,6 +355,76 @@ export const PARAMETERS: Readonly<Record<ToolName, ToolJsonSchema>> = deepFreeze
     required: [],
     additionalProperties: false,
   },
+  computer_screenshot: {
+    type: "object",
+    properties: {
+      format: {
+        type: "string",
+        description: "Image format. jpeg is smaller; png is exact.",
+        enum: ["jpeg", "png"],
+        default: "jpeg",
+      },
+      quality: {
+        type: "integer",
+        description: "JPEG quality, 1 to 100.",
+        minimum: 1,
+        maximum: 100,
+        default: 80,
+      },
+    },
+    required: [],
+    additionalProperties: false,
+  },
+  computer_click: {
+    type: "object",
+    properties: {
+      x: {
+        type: "integer",
+        description: "Horizontal position in pixels from the left edge.",
+        minimum: 0,
+      },
+      y: {
+        type: "integer",
+        description: "Vertical position in pixels from the top edge.",
+        minimum: 0,
+      },
+      button: {
+        type: "string",
+        description: "Mouse button.",
+        enum: ["left", "right", "middle"],
+        default: "left",
+      },
+      double: {
+        type: "boolean",
+        description: "Double-click.",
+        default: false,
+      },
+    },
+    required: ["x", "y"],
+    additionalProperties: false,
+  },
+  computer_type: {
+    type: "object",
+    properties: {
+      text: {
+        type: "string",
+        description: "Text to type.",
+      },
+    },
+    required: ["text"],
+    additionalProperties: false,
+  },
+  computer_key: {
+    type: "object",
+    properties: {
+      key: {
+        type: "string",
+        description: "Key name or combination joined with +.",
+      },
+    },
+    required: ["key"],
+    additionalProperties: false,
+  },
 });
 
 /** Result of a tool call the model can recover from with a different next call. */
@@ -518,6 +614,55 @@ export interface ListProcessesToolResult {
   processes: ListedProcess[];
 }
 
+/** Arguments of computer_screenshot. */
+export interface ComputerScreenshotToolArgs {
+  /** jpeg (the default) or png. */
+  format?: ScreenshotFormat | null;
+  /** JPEG quality; clamped to 1–100, default 80. Numeric strings are accepted. */
+  quality?: number | string | null;
+}
+
+/**
+ * Result of computer_screenshot: the image as base64 with its media type, and the
+ * display size in pixels. The adapters hand it to the model as an image, not as text.
+ */
+export interface ComputerScreenshotToolResult {
+  data: string;
+  media_type: string;
+  width: number;
+  height: number;
+}
+
+/** Arguments of computer_click. */
+export interface ComputerClickToolArgs {
+  /** Pixels from the left edge. Numeric strings are accepted. */
+  x: number | string;
+  /** Pixels from the top edge. Numeric strings are accepted. */
+  y: number | string;
+  /** left (the default), right or middle. */
+  button?: MouseButton | null;
+  double?: boolean | null;
+}
+
+/** Result of computer_click: where the pointer ended up. */
+export type ComputerClickToolResult = ComputerUsePoint;
+
+/** Arguments of computer_type. */
+export interface ComputerTypeToolArgs {
+  text: string;
+}
+
+/** Arguments of computer_key. */
+export interface ComputerKeyToolArgs {
+  /** A key or combination joined with +, such as enter or ctrl+l. */
+  key: string;
+}
+
+/** Result of computer_type and computer_key. */
+export interface ComputerInputToolResult {
+  ok: true;
+}
+
 /** Any result a tool can resolve to. */
 export type ToolResult =
   | ToolErrorResult
@@ -533,7 +678,20 @@ export type ToolResult =
   | StatPathToolResult
   | MovePathToolResult
   | DeletePathToolResult
-  | ListProcessesToolResult;
+  | ListProcessesToolResult
+  | ComputerScreenshotToolResult
+  | ComputerClickToolResult
+  | ComputerInputToolResult;
+
+/** True when result is a computer_screenshot image rather than an error. */
+export function isScreenshotResult(result: ToolResult): result is ComputerScreenshotToolResult {
+  return "data" in result && "media_type" in result;
+}
+
+/** The text that goes to the model beside a screenshot image, identical across the adapters. */
+export function screenshotText(result: ComputerScreenshotToolResult): string {
+  return `Screenshot of the ${result.width}x${result.height} display; computer_click takes x and y in these pixels.`;
+}
 
 /** One enabled tool with everything a framework needs to declare it, and its call bound to it. */
 export interface ToolSpec {
@@ -617,6 +775,10 @@ type ToolSandbox = {
   rollback: (snapshotId: string) => Promise<unknown>;
   files: Pick<Sandbox["files"], "write" | "read" | "stat" | "move" | "remove">;
   processes: Pick<Sandbox["processes"], "start" | "logs" | "get" | "kill" | "list">;
+  computer: Pick<
+    Sandbox["computer"],
+    "isEnabled" | "status" | "screenshot" | "click" | "type" | "key"
+  >;
 };
 
 // Raised inside a tool when the model's arguments are missing or malformed.
@@ -782,6 +944,23 @@ async function recover<T>(
   }
 }
 
+// Like recover, but a desktop that is down is an error result rather than a fatal 503.
+function recoverDesktop<T>(name: ToolName, fn: () => Promise<T>): Promise<T | ToolErrorResult> {
+  return recover(name, async () => {
+    try {
+      return await fn();
+    } catch (err) {
+      if (
+        err instanceof ServiceUnavailableError &&
+        DESKTOP_DOWN_REASONS.includes(err.reason ?? "")
+      ) {
+        return { error: DESKTOP_NOT_READY };
+      }
+      throw err;
+    }
+  });
+}
+
 // Returns the error result for an opt-in tool that is not enabled.
 function disabled(name: ToolName): ToolErrorResult {
   return { error: `${name} is not enabled for this agent` };
@@ -816,6 +995,18 @@ export class SandboxTools {
   private readonly allowPreview: boolean;
   private readonly allowRollback: boolean;
   private readonly allowProcesses: boolean;
+  private computerUse = false;
+
+  /**
+   * Like the constructor, but first asks the sandbox whether it has a desktop and,
+   * when it does, adds computer_screenshot, computer_click, computer_type and
+   * computer_key. A failed check leaves them out.
+   */
+  static async create(sandbox: Sandbox, options: SandboxToolsOptions = {}): Promise<SandboxTools> {
+    const tools = new SandboxTools(sandbox, options);
+    tools.computerUse = await sandbox.computer.isEnabled().catch(() => false);
+    return tools;
+  }
 
   constructor(sandbox: Sandbox, options: SandboxToolsOptions = {}) {
     this.sandbox = sandbox;
@@ -838,6 +1029,10 @@ export class SandboxTools {
     this.movePath = this.movePath.bind(this);
     this.deletePath = this.deletePath.bind(this);
     this.listProcesses = this.listProcesses.bind(this);
+    this.computerScreenshot = this.computerScreenshot.bind(this);
+    this.computerClick = this.computerClick.bind(this);
+    this.computerType = this.computerType.bind(this);
+    this.computerKey = this.computerKey.bind(this);
     this.specs = this.specs.bind(this);
   }
 
@@ -866,6 +1061,9 @@ export class SandboxTools {
     if (this.allowRollback) names.push("checkpoint", "rollback");
     if (this.allowProcesses) {
       names.push("start_process", "read_process_output", "stop_process", "list_processes");
+    }
+    if (this.computerUse) {
+      names.push("computer_screenshot", "computer_click", "computer_type", "computer_key");
     }
     return names;
   }
@@ -918,6 +1116,14 @@ export class SandboxTools {
         return this.deletePath(a);
       case "list_processes":
         return this.listProcesses(a);
+      case "computer_screenshot":
+        return this.computerScreenshot(a);
+      case "computer_click":
+        return this.computerClick(a);
+      case "computer_type":
+        return this.computerType(a);
+      case "computer_key":
+        return this.computerKey(a);
     }
   }
 
@@ -1197,6 +1403,68 @@ export class SandboxTools {
         return listed;
       });
       return { processes };
+    });
+  }
+
+  /** Screenshots the desktop, as JPEG at quality 80 unless asked otherwise, with the display size. */
+  async computerScreenshot(
+    args: ComputerScreenshotToolArgs = {},
+  ): Promise<ComputerScreenshotToolResult | ToolErrorResult> {
+    if (!this.computerUse) return disabled("computer_screenshot");
+    return recoverDesktop("computer_screenshot", async () => {
+      const a = asRecord("computer_screenshot", args);
+      const format = (optionalString(a, "format") ?? "jpeg") as ScreenshotFormat;
+      const quality =
+        format === "jpeg"
+          ? Math.round(clamp(a.quality, DEFAULT_SCREENSHOT_QUALITY, 1, 100))
+          : undefined;
+      const [shot, status] = await Promise.all([
+        this.sandbox.computer.screenshot({ format, quality }),
+        this.sandbox.computer.status(),
+      ]);
+      if (!status.display) return { error: DESKTOP_NOT_READY };
+      return {
+        data: bytesToBase64(shot.data),
+        media_type: shot.contentType,
+        width: status.display.width,
+        height: status.display.height,
+      };
+    });
+  }
+
+  /** Clicks at x, y in screenshot pixels and returns where the pointer ended up. */
+  async computerClick(
+    args: ComputerClickToolArgs,
+  ): Promise<ComputerClickToolResult | ToolErrorResult> {
+    if (!this.computerUse) return disabled("computer_click");
+    return recoverDesktop("computer_click", async () => {
+      const a = asRecord("computer_click", args);
+      // asRecord has checked that the required x and y are integers.
+      const x = toNumber(a.x) as number;
+      const y = toNumber(a.y) as number;
+      const button = optionalString(a, "button") as MouseButton | undefined;
+      const double = typeof a.double === "boolean" ? a.double : undefined;
+      return this.sandbox.computer.click(x, y, { button, double });
+    });
+  }
+
+  /** Types text into whatever has keyboard focus. */
+  async computerType(
+    args: ComputerTypeToolArgs,
+  ): Promise<ComputerInputToolResult | ToolErrorResult> {
+    if (!this.computerUse) return disabled("computer_type");
+    return recoverDesktop("computer_type", async () => {
+      await this.sandbox.computer.type(requireString(asRecord("computer_type", args), "text"));
+      return { ok: true as const };
+    });
+  }
+
+  /** Presses a key or combination, such as enter or ctrl+l. */
+  async computerKey(args: ComputerKeyToolArgs): Promise<ComputerInputToolResult | ToolErrorResult> {
+    if (!this.computerUse) return disabled("computer_key");
+    return recoverDesktop("computer_key", async () => {
+      await this.sandbox.computer.key(requireString(asRecord("computer_key", args), "key"));
+      return { ok: true as const };
     });
   }
 

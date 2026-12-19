@@ -1,10 +1,10 @@
 import { generateText, stepCountIs } from "ai";
 import { MockLanguageModelV2 } from "ai/test";
 import { describe, expect, it } from "vitest";
-import { FATAL_ERROR, PARAMETERS } from "../../src/agent-tools.js";
+import { FATAL_ERROR, PARAMETERS, type SandboxTools } from "../../src/agent-tools.js";
 import { toAiSdk } from "../../src/agent-tools/ai-sdk.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, fakeTools } from "./sandbox.js";
+import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
 
 const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
 
@@ -35,7 +35,7 @@ function fakeModel(steps: Array<ReturnType<typeof toolStep> | ReturnType<typeof 
 }
 
 // Runs the documented pattern: abort on the guard's signal, then raiseIfFailed.
-async function run(tools: ReturnType<typeof fakeTools>["tools"], model: MockLanguageModelV2) {
+async function run(tools: SandboxTools, model: MockLanguageModelV2) {
   const { tools: aiTools, guard } = toAiSdk(tools);
   try {
     const { text } = await generateText({
@@ -78,6 +78,40 @@ describe("toAiSdk", () => {
     expect(await run(tools, model)).toBe("read it");
     expect(toolOutput(model)).toEqual({ type: "json", value: { content: "content" } });
     expect(calls).toEqual([["read", "a.txt"]]);
+  });
+
+  it("hands a screenshot to the model as an image with the display size", async () => {
+    const { tools, calls } = await fakeComputerTools();
+    const model = fakeModel([toolStep("computer_screenshot", {}), textStep("saw it")]);
+    expect(await run(tools, model)).toBe("saw it");
+    expect(toolOutput(model)).toEqual({
+      type: "content",
+      value: [
+        { type: "media", data: "AQL/", mediaType: "image/jpeg" },
+        { type: "text", text: SCREENSHOT_TEXT },
+      ],
+    });
+    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+  });
+
+  it("answers AI SDK 6 and 7, which wrap the output, with image-data", async () => {
+    const { tools } = await fakeComputerTools();
+    const shot = toAiSdk(tools).tools.computer_screenshot as unknown as {
+      toModelOutput: (arg: unknown) => unknown;
+    };
+    const output = { data: "AQL/", media_type: "image/png", width: 1280, height: 720 };
+    expect(shot.toModelOutput({ toolCallId: "c", input: {}, output })).toEqual({
+      type: "content",
+      value: [
+        { type: "image-data", data: "AQL/", mediaType: "image/png" },
+        { type: "text", text: SCREENSHOT_TEXT },
+      ],
+    });
+    expect(shot.toModelOutput({ toolCallId: "c", input: {}, output: { error: "x" } })).toEqual({
+      type: "json",
+      value: { error: "x" },
+    });
+    expect(toAiSdk(tools).tools.computer_key).not.toHaveProperty("toModelOutput");
   });
 
   it("aborts the run on a fatal call and rethrows its error", async () => {

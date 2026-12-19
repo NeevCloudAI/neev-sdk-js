@@ -9,17 +9,22 @@ import {
   SandboxTools,
   TITLES,
   type ToolName,
+  isScreenshotResult,
+  screenshotText,
 } from "../src/agent-tools.js";
+import type { ClickOptions, ComputerUseStatus, ScreenshotOptions } from "../src/computer.js";
 import {
   APIConnectionError,
   AuthenticationError,
   BadRequestError,
+  ComputerUseNotEnabledError,
   ConflictError,
   DeadlineExceededError,
   InternalServerError,
   NeevError,
   NotFoundError,
   RateLimitError,
+  ServiceUnavailableError,
   errorFromSandboxBody,
   errorFromStatus,
 } from "../src/errors.js";
@@ -64,6 +69,9 @@ function fakeSandbox({
     // only when the caller's signal aborts.
     get: (_options: ProcessStatusOptions): Promise<ProcessStatus> =>
       Promise.resolve({ processId: "proc-1", state: "exited", exitCode: 3, startedAt: 1 }),
+    // What computer.isEnabled answers: a desktop, none, or a failed check.
+    desktop: true as boolean | Error,
+    display: { kind: "x11", width: 1280, height: 720 } as ComputerUseStatus["display"],
   };
   const sandbox = {
     async exec(command: string, options: unknown) {
@@ -164,6 +172,35 @@ function fakeSandbox({
         return state.processes;
       },
     },
+    computer: {
+      async isEnabled() {
+        state.calls.push(["computer.isEnabled"]);
+        if (state.desktop instanceof Error) throw state.desktop;
+        return state.desktop;
+      },
+      async status() {
+        state.calls.push(["computer.status"]);
+        return { ready: state.display !== undefined, display: state.display };
+      },
+      async screenshot(options: ScreenshotOptions) {
+        state.calls.push(["computer.screenshot", options]);
+        if (state.fail) throw state.fail;
+        return { data: new Uint8Array([1, 2, 255]), contentType: `image/${options.format}` };
+      },
+      async click(x: number, y: number, options: ClickOptions) {
+        state.calls.push(["computer.click", x, y, options]);
+        if (state.fail) throw state.fail;
+        return { x, y };
+      },
+      async type(text: string) {
+        state.calls.push(["computer.type", text]);
+        if (state.fail) throw state.fail;
+      },
+      async key(key: string) {
+        state.calls.push(["computer.key", key]);
+        if (state.fail) throw state.fail;
+      },
+    },
   };
   return { state, workspace, sandbox: sandbox as unknown as Sandbox };
 }
@@ -183,6 +220,10 @@ describe("agent-tools", () => {
     it("covers every tool", () => {
       expect(Object.keys(DESCRIPTIONS).sort()).toEqual([
         "checkpoint",
+        "computer_click",
+        "computer_key",
+        "computer_screenshot",
+        "computer_type",
         "delete_path",
         "expose_port",
         "list_processes",
@@ -820,10 +861,15 @@ describe("agent-tools", () => {
       move_path: { source: "a.txt", destination: "b.txt" },
       delete_path: { path: "b.txt" },
       list_processes: {},
+      computer_screenshot: {},
+      computer_click: { x: 1, y: 2 },
+      computer_type: { text: "hi" },
+      computer_key: { key: "enter" },
     };
 
     it("runs every enabled tool by its contract name", async () => {
-      const tools = new SandboxTools(fakeSandbox().sandbox, all);
+      const tools = await SandboxTools.create(fakeSandbox().sandbox, all);
+      expect(tools.names()).toHaveLength(17);
       for (const name of tools.names()) {
         const result = await tools.call(name, valid[name]);
         expect(result, name).not.toHaveProperty("error");
@@ -983,6 +1029,216 @@ describe("agent-tools", () => {
       expect(await runCommand({ command: "ls" })).toMatchObject({ exit_code: 0 });
       expect(await call("run_command", { command: "pwd" })).toMatchObject({ exit_code: 0 });
       expect(state.calls).toHaveLength(2);
+    });
+  });
+
+  describe("computer use", () => {
+    const computer = ["computer_screenshot", "computer_click", "computer_type", "computer_key"];
+    const valid: Record<string, Record<string, unknown>> = {
+      computer_screenshot: {},
+      computer_click: { x: 1, y: 2 },
+      computer_type: { text: "hi" },
+      computer_key: { key: "enter" },
+    };
+    const NOT_ENABLED =
+      "computer use is not enabled on this sandbox; create it with desktop: { enabled: true } (at least 2 GB)";
+
+    it("adds the computer tools last when the sandbox has a desktop", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox, { allowProcesses: true });
+      expect(tools.names().slice(-4)).toEqual(computer);
+      expect(tools.specs().map((s) => s.name)).toEqual(tools.names());
+      expect(state.calls).toEqual([["computer.isEnabled"]]);
+    });
+
+    it.each([
+      ["no desktop", false],
+      ["a failed check", new InternalServerError(500, { message: "boom" }, undefined)],
+    ])("leaves them out on %s", async (_name, desktop) => {
+      const { state, sandbox } = fakeSandbox();
+      state.desktop = desktop;
+      const tools = await SandboxTools.create(sandbox);
+      expect(tools.names()).not.toContain("computer_screenshot");
+      expect(await tools.call("computer_click", { x: 1, y: 1 })).toEqual({
+        error: "computer_click is not enabled for this agent",
+      });
+    });
+
+    it("never offers them from the constructor, which cannot check", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = new SandboxTools(sandbox, { allowProcesses: true });
+      expect(tools.names().filter((n) => n.startsWith("computer_"))).toEqual([]);
+      for (const name of computer) {
+        expect(await tools.call(name, valid[name]), name).toEqual({
+          error: `${name} is not enabled for this agent`,
+        });
+      }
+      expect(await tools.computerScreenshot()).toEqual({
+        error: "computer_screenshot is not enabled for this agent",
+      });
+      expect(await tools.computerClick({ x: 1, y: 1 })).toHaveProperty("error");
+      expect(await tools.computerType({ text: "a" })).toHaveProperty("error");
+      expect(await tools.computerKey({ key: "a" })).toHaveProperty("error");
+      expect(state.calls).toEqual([]);
+    });
+
+    it("takes a JPEG screenshot at quality 80 by default, with the display size", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      expect(await tools.call("computer_screenshot", {})).toEqual({
+        data: "AQL/",
+        media_type: "image/jpeg",
+        width: 1280,
+        height: 720,
+      });
+      expect(state.calls.slice(1)).toEqual([
+        ["computer.screenshot", { format: "jpeg", quality: 80 }],
+        ["computer.status"],
+      ]);
+    });
+
+    it.each([
+      [
+        { format: "png", quality: 50 },
+        { format: "png", quality: undefined },
+      ],
+      [
+        { format: "jpeg", quality: 30 },
+        { format: "jpeg", quality: 30 },
+      ],
+      [{ quality: "55" }, { format: "jpeg", quality: 55 }],
+    ])("sends screenshot %j as %j", async (args, want) => {
+      const { state, sandbox } = fakeSandbox();
+      await (await SandboxTools.create(sandbox)).call("computer_screenshot", args);
+      expect(state.calls[1]).toEqual(["computer.screenshot", want]);
+    });
+
+    it.each([
+      [500, 100],
+      [0, 1],
+      ["x", 80],
+    ])("clamps a direct call's quality %j to %d", async (quality, want) => {
+      const { state, sandbox } = fakeSandbox();
+      await (await SandboxTools.create(sandbox)).computerScreenshot({ quality: quality as number });
+      expect(state.calls[1]).toEqual(["computer.screenshot", { format: "jpeg", quality: want }]);
+    });
+
+    it("answers a screenshot when status reports no display with an error", async () => {
+      const { state, sandbox } = fakeSandbox();
+      state.display = undefined;
+      expect(await (await SandboxTools.create(sandbox)).call("computer_screenshot", {})).toEqual({
+        error: "the desktop is not ready; try again shortly",
+      });
+    });
+
+    it("clicks with the button and double-click, and returns the pointer", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      expect(await tools.call("computer_click", { x: 10, y: "20" })).toEqual({ x: 10, y: 20 });
+      expect(
+        await tools.call("computer_click", { x: 1, y: 2, button: "right", double: true }),
+      ).toEqual({ x: 1, y: 2 });
+      expect(state.calls.slice(1)).toEqual([
+        ["computer.click", 10, 20, { button: undefined, double: undefined }],
+        ["computer.click", 1, 2, { button: "right", double: true }],
+      ]);
+    });
+
+    it("types text and presses keys", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      expect(await tools.call("computer_type", { text: "hello" })).toEqual({ ok: true });
+      expect(await tools.call("computer_key", { key: "ctrl+l" })).toEqual({ ok: true });
+      expect(state.calls.slice(1)).toEqual([
+        ["computer.type", "hello"],
+        ["computer.key", "ctrl+l"],
+      ]);
+    });
+
+    it.each([
+      ["computer_click", { y: 1 }, 'missing a required argument: "x"'],
+      ["computer_click", { x: 1.5, y: 1 }, "x must be integer"],
+      ["computer_click", { x: 1, y: 1, double: "yes" }, "double must be boolean"],
+      ["computer_click", { x: 1, y: 1, button: 2 }, "button must be string"],
+      ["computer_screenshot", { quality: 1.5 }, "quality must be integer"],
+      ["computer_screenshot", { format: 1 }, "format must be string"],
+      ["computer_screenshot", { scale: 2 }, 'got an unexpected keyword argument "scale"'],
+      ["computer_type", {}, 'missing a required argument: "text"'],
+      ["computer_key", { key: 5 }, "key must be string"],
+    ])("rejects %s with %j", async (name, args, reason) => {
+      const { state, sandbox } = fakeSandbox();
+      expect(await (await SandboxTools.create(sandbox)).call(name, args)).toEqual({
+        error: `invalid arguments for ${name}: ${reason}`,
+      });
+      expect(state.calls).toEqual([["computer.isEnabled"]]);
+    });
+
+    it.each(computer)("answers %s with the not-enabled text when refused", async (name) => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = new ComputerUseNotEnabledError();
+      expect(await tools.call(name, valid[name])).toEqual({ error: NOT_ENABLED });
+    });
+
+    it.each([
+      ["display_unavailable", "computer_screenshot"],
+      ["desktop_unavailable", "computer_click"],
+    ])("answers a desktop down (%s) on %s as not ready", async (reason, name) => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = errorFromSandboxBody(
+        503,
+        JSON.stringify({ reason_code: "unavailable", reason, message: "down" }),
+        undefined,
+      );
+      expect(await tools.call(name, valid[name])).toEqual({
+        error: "the desktop is not ready; try again shortly",
+      });
+    });
+
+    it("throws any other 503", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = errorFromSandboxBody(
+        503,
+        JSON.stringify({ reason_code: "unavailable" }),
+        undefined,
+      );
+      await expect(tools.call("computer_type", { text: "a" })).rejects.toBeInstanceOf(
+        ServiceUnavailableError,
+      );
+    });
+
+    it("answers a refused click with the API's wording", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = errorFromSandboxBody(
+        400,
+        JSON.stringify({ reason_code: "invalid_argument", message: "out of bounds" }),
+        undefined,
+      );
+      expect(await tools.call("computer_click", { x: 9999, y: 1 })).toEqual({
+        error: "HTTP 400 invalid_argument: out of bounds",
+      });
+    });
+
+    it("throws a fatal failure", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = new AuthenticationError(401, { message: "bad key" }, undefined);
+      await expect(tools.call("computer_key", { key: "enter" })).rejects.toBeInstanceOf(
+        AuthenticationError,
+      );
+    });
+
+    it("recognises only a screenshot as an image result", () => {
+      const shot = { data: "AQL/", media_type: "image/png", width: 2, height: 3 };
+      expect(isScreenshotResult(shot)).toBe(true);
+      expect(isScreenshotResult({ error: "x" })).toBe(false);
+      expect(isScreenshotResult({ content: "data" })).toBe(false);
+      expect(screenshotText(shot)).toBe(
+        "Screenshot of the 2x3 display; computer_click takes x and y in these pixels.",
+      );
     });
   });
 

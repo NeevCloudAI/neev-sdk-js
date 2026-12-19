@@ -1,5 +1,6 @@
 import { decodeBase64 } from "./base64.js";
 import { SandboxCode } from "./code.js";
+import { SandboxComputer } from "./computer.js";
 import { type APIError, NeevError, errorFromSandboxBody, errorFromStatus } from "./errors.js";
 import type { Dispatch } from "./http.js";
 import { openLocalFile, writeBodyToFile } from "./local-files.js";
@@ -203,6 +204,8 @@ export class SandboxConnection {
   readonly code: SandboxCode;
   // Interactive PTY sessions on the sandbox.
   readonly pty: SandboxPty;
+  // Desktop computer use, in sandboxes created with a desktop.
+  readonly computer: SandboxComputer;
 
   constructor(opts: SandboxConnectionOptions) {
     this.base = opts.connectUrl.replace(/\/+$/, "");
@@ -213,6 +216,7 @@ export class SandboxConnection {
     this.processes = new SandboxProcesses(this);
     this.code = new SandboxCode(this);
     this.pty = new SandboxPty(this);
+    this.computer = new SandboxComputer(this);
   }
 
   // Opens a WebSocket to the sandbox's PTY endpoint, applying the bearer auth header. Uses

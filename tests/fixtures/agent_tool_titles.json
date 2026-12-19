@@ -11,5 +11,9 @@
   "stat_path": "Check a path",
   "move_path": "Move or rename a path",
   "delete_path": "Delete a file or directory",
-  "list_processes": "List processes"
+  "list_processes": "List processes",
+  "computer_screenshot": "Take a screenshot",
+  "computer_click": "Click on the desktop",
+  "computer_type": "Type text",
+  "computer_key": "Press a key"
 }

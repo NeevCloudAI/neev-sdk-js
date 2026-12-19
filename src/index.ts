@@ -47,6 +47,23 @@ export type {
   StartProcessOptions,
 } from "./processes.js";
 
+export { SandboxComputer } from "./computer.js";
+export type {
+  ClickOptions,
+  ComputerUseBatchResult,
+  ComputerUseOptions,
+  ComputerUsePoint,
+  ComputerUseStatus,
+  ComputerUseStep,
+  DragOptions,
+  MouseButton,
+  Screenshot,
+  ScreenshotFormat,
+  ScreenshotOptions,
+  ScrollDirection,
+  ScrollOptions,
+} from "./computer.js";
+
 export { CodeResult, SandboxCode } from "./code.js";
 export type {
   CodeContext,
@@ -125,6 +142,7 @@ export type {
   MetricSeries,
   OnIdleAction,
   SandboxData,
+  SandboxDesktop,
   SandboxEgressConfig,
   SandboxEgressRule,
   SandboxEgressRules,
@@ -155,6 +173,7 @@ export {
   APITimeoutError,
   AuthenticationError,
   BadRequestError,
+  ComputerUseNotEnabledError,
   ConflictError,
   DeadlineExceededError,
   InternalServerError,

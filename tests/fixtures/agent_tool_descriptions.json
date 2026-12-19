@@ -11,5 +11,9 @@
   "stat_path": "Report whether a path exists in the sandbox and, when it does, its type (file, directory or symlink), size in bytes and modification time. path is relative to /workspace, or absolute inside /workspace. A missing path is exists: false, not an error.",
   "move_path": "Move or rename a file or directory in the sandbox, creating the destination's parent directories. Both paths are relative to /workspace, or absolute inside /workspace. An existing file at the destination is replaced; an existing directory there is an error.",
   "delete_path": "Delete a file or directory in the sandbox. A directory that is not empty is deleted only with recursive: true. A missing path is an error. Deletion cannot be undone, so take a checkpoint first if you have it and may need the files back.",
-  "list_processes": "List the background processes started in this sandbox, each with its process_id, command, state and exit_code once exited. Use it to find a process_id you no longer have. An exited process is listed for about 10 minutes."
+  "list_processes": "List the background processes started in this sandbox, each with its process_id, command, state and exit_code once exited. Use it to find a process_id you no longer have. An exited process is listed for about 10 minutes.",
+  "computer_screenshot": "Take a screenshot of the sandbox desktop and return it as an image, with the display size. Click coordinates are pixels in this image, so take one before clicking and again to check the result.",
+  "computer_click": "Click at a point on the sandbox desktop, in screenshot pixels. Take a screenshot first to find the target.",
+  "computer_type": "Type text on the sandbox desktop into whatever has keyboard focus. Click the field first; a screenshot shows where focus is.",
+  "computer_key": "Press a key or key combination on the sandbox desktop, such as enter, tab, escape, ctrl+a or ctrl+l."
 }

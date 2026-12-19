@@ -9,6 +9,9 @@ export type SandboxData = components["schemas"]["Sandbox"];
 // Key-value labels on a sandbox (at most 16); the server validates key and value format.
 export type SandboxLabels = components["schemas"]["SandboxLabels"];
 
+// A desktop for computer use, set at create time; it needs at least 2 GB of memory.
+export type SandboxDesktop = components["schemas"]["SandboxDesktop"];
+
 // Lifecycle phase reported by the service.
 export type SandboxPhase = components["schemas"]["SandboxPhase"];
 

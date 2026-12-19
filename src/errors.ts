@@ -46,6 +46,18 @@ export class APIConnectionError extends NeevError {
 // Raised when the request was aborted because it exceeded the configured timeout.
 export class APITimeoutError extends APIConnectionError {}
 
+// Raised by `sandbox.computer` when the sandbox has no desktop; the 412 refusal, if any, is the cause.
+export class ComputerUseNotEnabledError extends NeevError {
+  override readonly cause?: unknown;
+
+  constructor(cause?: unknown) {
+    super(
+      "computer use is not enabled on this sandbox; create it with desktop: { enabled: true } (at least 2 GB)",
+    );
+    this.cause = cause;
+  }
+}
+
 // Returns the first non-empty string among values.
 function firstText(...values: Array<string | undefined>): string | undefined {
   return values.find((v) => typeof v === "string" && v.length > 0);

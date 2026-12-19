@@ -8,6 +8,7 @@ error text are the same in every NeevCloud SDK.
 | Capability | API | Example |
 | --- | --- | --- |
 | [The tool contract](#the-tool-contract) | `SandboxTools`, `DESCRIPTIONS`, `PARAMETERS`, `TITLES` | [`agent-tools.ts`](../examples/agent-tools.ts) |
+| [Computer use](#computer-use) | `SandboxTools.create` | |
 | [Framework adapters](#framework-adapters) | `toClaude`, `toOpenAIAgents`, `toAiSdk` | [`examples/agents/`](../examples/agents/README.md) |
 | [Stopping on fatal errors](#stopping-on-fatal-errors) | `FatalGuard`, `FATAL_ERROR` | [`agent-tools.ts`](../examples/agent-tools.ts) |
 | [Lifecycle patterns](#lifecycle-patterns) | `keepalive`, `lifecycle`, `delete` | [`agent-tools.ts`](../examples/agent-tools.ts) |
@@ -40,6 +41,7 @@ parameters, call(args) }` per enabled tool. Opt-in tools stay off unless you ena
 | `expose_port` | `allowPreview: true` |
 | `checkpoint`, `rollback` | `allowRollback: true` |
 | `start_process`, `read_process_output`, `stop_process`, `list_processes` | `allowProcesses: true` |
+| `computer_screenshot`, `computer_click`, `computer_type`, `computer_key` | `SandboxTools.create`, on a sandbox with a desktop |
 
 Every tool resolves to a plain object for the model to read. A mistake the model can fix,
 such as a missing argument, a path that doesn't exist, an unknown or disabled tool, or a
@@ -48,6 +50,35 @@ result, not an error. `run_command` runs through `sh -lc` with a 60-second defau
 (`timeout_s`, up to 600), and output over 10 KB is cut in the middle.
 
 See [`agent-tools.ts`](../examples/agent-tools.ts) · [reference](./api-reference.md#the-tool-contract)
+
+## Computer use
+
+On a sandbox created with `desktop: { enabled: true }`, the model can see and drive the
+desktop. Build the tools with `await SandboxTools.create(sandbox, options)` instead of
+`new`: it asks the sandbox whether it has a desktop and, if so, adds four tools.
+`new SandboxTools()` can't ask, so it never adds them, and neither does `create` when the
+sandbox has no desktop or the check fails.
+
+| Tool | Does |
+| --- | --- |
+| `computer_screenshot` | Returns the screen as an image (JPEG at quality 80 by default, or `format: "png"`) and the display size |
+| `computer_click` | Clicks at `x`, `y` in screenshot pixels; `button` and `double` are optional |
+| `computer_type` | Types `text` into whatever has keyboard focus |
+| `computer_key` | Presses a key or combination, such as `enter` or `ctrl+l` |
+
+```ts
+const tools = await SandboxTools.create(sandbox);
+const { tools: aiTools, guard } = toAiSdk(tools);
+```
+
+The adapters hand the screenshot to the model as an image, with a line of text giving
+the display size. `tools.call` resolves it to `{ data, media_type, width, height }`, with
+`data` in base64; in your own loop, `isScreenshotResult(result)` tells it apart and
+`screenshotText(result)` is the text the adapters send beside it. A sandbox that turns out
+to have no desktop answers with the `ComputerUseNotEnabledError` text as `{ error }`, and a
+desktop that is restarting answers `{ error: "the desktop is not ready; try again shortly" }`.
+
+See [creating a sandbox with a desktop](./sandboxes.md#computer-use) · [reference](./api-reference.md#the-tool-contract)
 
 ## Framework adapters
 
