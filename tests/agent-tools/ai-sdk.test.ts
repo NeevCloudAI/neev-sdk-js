@@ -159,7 +159,7 @@ describe("toAiSdk", () => {
       value: [
         { type: "media", data: "AQL/", mediaType: "image/jpeg" },
         { type: "text", text: IMAGE_TEXT },
-        { type: "text", text: '{"ok":true}' },
+        { type: "text", text: "{}" },
       ],
     });
     expect(key.toModelOutput({ ok: true })).toEqual({ type: "json", value: { ok: true } });

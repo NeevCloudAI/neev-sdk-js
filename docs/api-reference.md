@@ -595,7 +595,7 @@ display_height, scale, data, token }`, with `data` in base64. Pass `token` as
 | ------ | ------- | ------- |
 | `isEnabled()` | `Promise<boolean>` | Whether the sandbox has a desktop; checked once and cached, like every call's own check. |
 | `status(options?)` | `Promise<ComputerUseStatus>` | `ready`, and the `display` size once it is up. |
-| `screenshot(options?)` | `Promise<Screenshot \| ScreenshotUnchanged>` | The screen as `{ unchanged: false, data, contentType, token?, scale?, displayWidth?, displayHeight?, changedRegion? }`; `{ format?: "png" \| "jpeg", quality?, scaleTo?, maxLongEdge?, region?, ifChangedSince?, changedRegionOnly? }`. With `ifChangedSince`, an unchanged screen returns `{ unchanged: true, token }`; without it, the type is `Screenshot`. |
+| `screenshot(options?)` | `Promise<Screenshot \| ScreenshotUnchanged>` | The screen as `{ unchanged: false, data, contentType, token?, scale?, displayWidth?, displayHeight?, changedRegion? }`; `{ format?: "png" \| "jpeg", quality?, scaleTo?, maxLongEdge?, region?, ifChangedSince?, changedRegionOnly? }`. With `ifChangedSince`, an unchanged screen returns `{ unchanged: true, token }`. The return type is `Screenshot` only when the options' static type has no `ifChangedSince`, such as an object literal without it; a `ScreenshotOptions` value gets the union. |
 | `position(options?)` | `Promise<ComputerUsePoint>` | Where the pointer is; `{ coordinateSpace?, scaleTo?, maxLongEdge? }`. |
 | `windows(options?)` | `Promise<ComputerUseWindows>` | `{ windows: [{ id, title, x, y, width, height, focused }], note }`. Titles are set by apps in the sandbox: untrusted text. |
 | `move(x, y, options?)` | `Promise<ComputerUsePoint>` | Moves the pointer; returns where it ended up. |
@@ -622,13 +622,14 @@ const result = await sandbox.computer.batch([
 Protocol. Start a Chromium-based browser with `--remote-debugging-port=9222`, its own
 `--user-data-dir` and `--no-sandbox` (headless works, no desktop needed), or run
 `chromium` in the Playwright template.
-Without a running browser, `version` and `connectPlaywright` throw `BrowserNotRunningError`.
+Without a running browser, `version` throws `BrowserNotRunningError` at once, and
+`connectPlaywright` throws it after its `startTimeout`.
 
 | Method | Returns | Summary |
 | ------ | ------- | ------- |
-| `cdpUrl()` | `Promise<BrowserCdpEndpoint>` | `{ url, headers }`: the `https` DevTools URL and the auth header. Pass the URL as is to a CDP client, such as Puppeteer's `browserURL`. |
+| `cdpUrl()` | `Promise<BrowserCdpEndpoint>` | `{ url, headers }`: the `https` DevTools URL for Playwright's `connectOverCDP`, and the auth header. Other CDP clients, such as Puppeteer, use `connect({ browserWSEndpoint: (await sandbox.browser.version()).webSocketDebuggerUrl, headers })`. |
 | `version(options?)` | `Promise<BrowserVersion>` | The browser's DevTools version, with `Browser` and `webSocketDebuggerUrl`. |
-| `connectPlaywright(chromium?, options?)` | `Promise<Browser>` | Checks the browser, then returns `chromium.connectOverCDP(url, { headers, timeout })`. Without `chromium`, loads the optional `playwright` package. |
+| `connectPlaywright(chromium?, options?)` | `Promise<Browser>` | Waits for the browser, then returns `chromium.connectOverCDP(url, { headers, timeout })`. `{ startTimeout?, timeout?, signal? }`: `startTimeout` is how long to wait for a browser that is still starting, in ms, 15000 by default; `0` tries once. `timeout` is Playwright's own connect timeout. Without `chromium`, loads the optional `playwright` package. |
 
 ### Low-level connection
 
@@ -815,7 +816,8 @@ const result = await tools.call("run_command", { command: "npm test", timeout_s:
   run, also when it throws.
 - Every adapter sends a result as the blocks `toolContent(result)` returns: a screenshot
   as an image plus its text (size and token), an unchanged screen as text alone, and a
-  `screenshot_after` as an image, its text and the rest of the result as JSON. Claude gets
+  `screenshot_after` as an image, its text and the rest of the desktop's reply as JSON
+  with sorted keys, the same bytes the MCP server sends. Claude gets
   MCP image blocks, OpenAI Agents image outputs, and the AI SDK `toModelOutput` content.
 
 ```ts

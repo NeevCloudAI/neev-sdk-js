@@ -10,23 +10,10 @@
  *   NEEV_API_KEY=... NEEV_ORG_ID=... NEEV_PROJECT_ID=... \
  *     npx tsx examples/browser-devtools.ts
  */
-import { BrowserNotRunningError, Neev, type Sandbox } from "@neevcloud/sdk";
-import { type Browser, chromium } from "playwright";
+import { Neev } from "@neevcloud/sdk";
+import { chromium } from "playwright";
 
 const neev = new Neev();
-
-// The browser listens a moment after its process starts.
-async function connect(sandbox: Sandbox): Promise<Browser> {
-  for (let tries = 0; tries < 30; tries++) {
-    try {
-      return await sandbox.browser.connectPlaywright(chromium);
-    } catch (err) {
-      if (!(err instanceof BrowserNotRunningError)) throw err;
-    }
-    await new Promise((r) => setTimeout(r, 1000));
-  }
-  throw new Error("the browser did not start");
-}
 
 async function main(): Promise<void> {
   const sandbox = await neev.sandboxes.create({
@@ -37,7 +24,8 @@ async function main(): Promise<void> {
 
   try {
     await sandbox.processes.start("chromium");
-    const browser = await connect(sandbox);
+    // Waits up to 15 s (the default startTimeout) for the browser to start listening.
+    const browser = await sandbox.browser.connectPlaywright(chromium);
     console.log("connected to", (await sandbox.browser.version()).Browser);
 
     const context = browser.contexts()[0] ?? (await browser.newContext());

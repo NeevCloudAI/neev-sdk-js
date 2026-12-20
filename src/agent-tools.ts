@@ -919,17 +919,29 @@ export type ToolContent =
 /**
  * The blocks a tool result goes to the model as, identical across the adapters: a
  * screenshot as an image and its text, an unchanged screen as its text alone, an input
- * call's screenshot_after as an image, its text and the rest of the result as JSON, and
+ * call's screenshot_after as an image, its text and the rest of the desktop's reply as
+ * compact JSON with sorted keys (the MCP server's bytes), and
  * anything else as JSON.
  */
 export function toolContent(result: ToolResult): ToolContent[] {
   if (isScreenshotResult(result)) return imageContent(result);
   if (isUnchangedResult(result)) return [{ type: "text", text: result.text }];
   if ("screenshot" in result && result.screenshot) {
-    const { screenshot, ...rest } = result;
-    return [...imageContent(screenshot), { type: "text", text: JSON.stringify(rest) }];
+    const {
+      screenshot,
+      ok: _ok,
+      ...rest
+    } = result as { screenshot: ComputerScreenshotToolResult; ok?: true };
+    return [...imageContent(screenshot), { type: "text", text: sortedJson(rest) }];
   }
   return [{ type: "text", text: JSON.stringify(result) }];
+}
+
+// The desktop's own reply, keys sorted as the MCP server marshals it, so both send the same bytes.
+function sortedJson(value: Record<string, unknown>): string {
+  return JSON.stringify(
+    Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))),
+  );
 }
 
 function imageContent(shot: ComputerScreenshotToolResult): ToolContent[] {
@@ -1793,12 +1805,10 @@ export class SandboxTools {
       const y = toNumber(a.y) as number;
       const button = optionalString(a, "button") as MouseButton | undefined;
       const double = typeof a.double === "boolean" ? a.double : undefined;
-      const scale = scaleOptions(a);
       const { screenshot, ...point } = await this.sandbox.computer.click(x, y, {
         button,
         double,
-        ...(scale.scaleTo || scale.maxLongEdge ? { coordinateSpace: "scaled" as const } : {}),
-        ...scale,
+        ...scaleOptions(a),
         ...screenshotAfterOptions(a),
       });
       return withScreenshot(point, screenshot);
@@ -1839,9 +1849,9 @@ export class SandboxTools {
   ): Promise<ComputerCursorPositionToolResult | ToolErrorResult> {
     if (!this.computerUse) return disabled("computer_cursor_position");
     return recoverDesktop("computer_cursor_position", async () => {
-      const scale = scaleOptions(asRecord("computer_cursor_position", args));
-      const scaled = scale.scaleTo || scale.maxLongEdge;
-      return this.sandbox.computer.position(scaled ? { coordinateSpace: "scaled", ...scale } : {});
+      return this.sandbox.computer.position(
+        scaleOptions(asRecord("computer_cursor_position", args)),
+      );
     });
   }
 

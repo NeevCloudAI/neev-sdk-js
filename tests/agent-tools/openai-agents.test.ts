@@ -119,7 +119,7 @@ describe("toOpenAIAgents", () => {
     ).toEqual([
       { type: "image", image: { data: "AQL/", mediaType: "image/jpeg" } },
       { type: "text", text: IMAGE_TEXT },
-      { type: "text", text: '{"ok":true}' },
+      { type: "text", text: "{}" },
     ]);
   });
 
