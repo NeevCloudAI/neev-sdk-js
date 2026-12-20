@@ -41,7 +41,7 @@ parameters, call(args) }` per enabled tool. Opt-in tools stay off unless you ena
 | `expose_port` | `allowPreview: true` |
 | `checkpoint`, `rollback` | `allowRollback: true` |
 | `start_process`, `read_process_output`, `stop_process`, `list_processes` | `allowProcesses: true` |
-| `computer_screenshot`, `computer_click`, `computer_type`, `computer_key` | `SandboxTools.create`, on a sandbox with a desktop |
+| `computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_cursor_position`, `computer_windows` | `SandboxTools.create`, on a sandbox with a desktop |
 
 Every tool resolves to a plain object for the model to read. A mistake the model can fix,
 such as a missing argument, a path that doesn't exist, an unknown or disabled tool, or a
@@ -55,26 +55,31 @@ See [`agent-tools.ts`](../examples/agent-tools.ts) · [reference](./api-referenc
 
 On a sandbox created with `desktop: { enabled: true }`, the model can see and drive the
 desktop. Build the tools with `await SandboxTools.create(sandbox, options)` instead of
-`new`: it asks the sandbox whether it has a desktop and, if so, adds four tools.
+`new`: it asks the sandbox whether it has a desktop and, if so, adds six tools.
 `new SandboxTools()` can't ask, so it never adds them, and neither does `create` when the
 sandbox has no desktop or the check fails.
 
 | Tool | Does |
 | --- | --- |
-| `computer_screenshot` | Returns the screen as an image (JPEG at quality 80 by default, or `format: "png"`) and the display size |
-| `computer_click` | Clicks at `x`, `y` in screenshot pixels; `button` and `double` are optional |
-| `computer_type` | Types `text` into whatever has keyboard focus |
-| `computer_key` | Presses a key or combination, such as `enter` or `ctrl+l` |
+| `computer_screenshot` | Returns the screen as an image (JPEG at quality 80 by default, or `format: "png"`) with its size and a token; `scale_to` or `max_long_edge` shrinks it, `region` zooms in, and `if_changed_since` returns no image when nothing changed |
+| `computer_click` | Clicks at `x`, `y` in screenshot pixels, with the screenshot's `scale_to` or `max_long_edge`; `button`, `double` and `screenshot_after` are optional |
+| `computer_type` | Types `text` into whatever has keyboard focus; `screenshot_after` is optional |
+| `computer_key` | Presses a key or combination, such as `enter` or `ctrl+l`; `screenshot_after` is optional |
+| `computer_cursor_position` | Returns where the pointer is, in screenshot and display pixels |
+| `computer_windows` | Lists the windows with their title, position, size and focus |
 
 ```ts
 const tools = await SandboxTools.create(sandbox);
 const { tools: aiTools, guard } = toAiSdk(tools);
 ```
 
-The adapters hand the screenshot to the model as an image, with a line of text giving
-the display size. `tools.call` resolves it to `{ data, media_type, width, height }`, with
-`data` in base64; in your own loop, `isScreenshotResult(result)` tells it apart and
-`screenshotText(result)` is the text the adapters send beside it. A sandbox that turns out
+The names, descriptions and parameters match the sandbox MCP server's computer tools.
+The adapters hand a screenshot to the model as an image, with text giving its size and
+token. An unchanged screen is text alone, and a zoomed `region` or a `changed_region_only`
+crop says not to click on its pixels. A `screenshot_after` comes back as an image before
+the rest of the result. `tools.call` resolves a screenshot to `{ data, media_type, width,
+height, text, token }`, with `data` in base64; in your own loop, `toolContent(result)`
+returns the blocks the adapters send. A sandbox that turns out
 to have no desktop answers with the `ComputerUseNotEnabledError` text as `{ error }`, and a
 desktop that is restarting answers `{ error: "the desktop is not ready; try again shortly" }`.
 

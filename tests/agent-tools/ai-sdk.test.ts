@@ -4,7 +4,16 @@ import { describe, expect, it } from "vitest";
 import { FATAL_ERROR, PARAMETERS, type SandboxTools } from "../../src/agent-tools.js";
 import { toAiSdk } from "../../src/agent-tools/ai-sdk.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
+import {
+  ALL,
+  IMAGE_TEXT,
+  SCREENSHOT_STEP,
+  SCREENSHOT_TEXT,
+  TOKEN,
+  UNCHANGED_TEXT,
+  fakeComputerTools,
+  fakeTools,
+} from "./sandbox.js";
 
 const usage = { inputTokens: 1, outputTokens: 1, totalTokens: 2 };
 
@@ -91,7 +100,7 @@ describe("toAiSdk", () => {
         { type: "text", text: SCREENSHOT_TEXT },
       ],
     });
-    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+    expect(calls).toEqual([["batch", [SCREENSHOT_STEP]]]);
   });
 
   it("answers AI SDK 6 and 7, which wrap the output, with image-data", async () => {
@@ -99,7 +108,13 @@ describe("toAiSdk", () => {
     const shot = toAiSdk(tools).tools.computer_screenshot as unknown as {
       toModelOutput: (arg: unknown) => unknown;
     };
-    const output = { data: "AQL/", media_type: "image/png", width: 1280, height: 720 };
+    const output = {
+      data: "AQL/",
+      media_type: "image/png",
+      width: 1280,
+      height: 720,
+      text: SCREENSHOT_TEXT,
+    };
     expect(shot.toModelOutput({ toolCallId: "c", input: {}, output })).toEqual({
       type: "content",
       value: [
@@ -111,7 +126,43 @@ describe("toAiSdk", () => {
       type: "json",
       value: { error: "x" },
     });
-    expect(toAiSdk(tools).tools.computer_key).not.toHaveProperty("toModelOutput");
+    expect(toAiSdk(tools).tools.computer_windows).not.toHaveProperty("toModelOutput");
+  });
+
+  it("hands an unchanged screen to the model as text alone", async () => {
+    const { tools } = await fakeComputerTools();
+    const model = fakeModel([
+      toolStep("computer_screenshot", { if_changed_since: TOKEN }),
+      textStep("same"),
+    ]);
+    expect(await run(tools, model)).toBe("same");
+    expect(toolOutput(model)).toEqual({ type: "text", value: UNCHANGED_TEXT });
+  });
+
+  it("hands a screenshot_after to the model as an image before the result", async () => {
+    const { tools } = await fakeComputerTools();
+    const key = toAiSdk(tools).tools.computer_key as unknown as {
+      toModelOutput: (arg: unknown) => unknown;
+    };
+    const output = {
+      ok: true,
+      screenshot: {
+        data: "AQL/",
+        media_type: "image/jpeg",
+        width: 1280,
+        height: 720,
+        text: IMAGE_TEXT,
+      },
+    };
+    expect(key.toModelOutput(output)).toEqual({
+      type: "content",
+      value: [
+        { type: "media", data: "AQL/", mediaType: "image/jpeg" },
+        { type: "text", text: IMAGE_TEXT },
+        { type: "text", text: '{"ok":true}' },
+      ],
+    });
+    expect(key.toModelOutput({ ok: true })).toEqual({ type: "json", value: { ok: true } });
   });
 
   it("aborts the run on a fatal call and rethrows its error", async () => {

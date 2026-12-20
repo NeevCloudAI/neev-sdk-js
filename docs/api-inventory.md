@@ -938,6 +938,7 @@ Returned by `create()`, `get()`, `list().items`, `pause()`, `resume()`, `rollbac
 | `files` | `SandboxFiles` | Filesystem facade; resolves its connection lazily on first use (waits for Ready). |
 | `processes` | `SandboxProcesses` | Process-supervisor facade; resolves its connection lazily on first use (waits for Ready). |
 | `pty` | `SandboxPty` | Interactive-terminal facade; resolves its connection lazily on first use (waits for Ready). |
+| `browser` | `SandboxBrowser` | DevTools access to a browser running in the sandbox: `cdpUrl()`, `version()`, `connectPlaywright(chromium?)`; resolves its connection lazily. |
 | `data` | `SandboxData` | The full raw API record. |
 
 ### `sandbox.refresh()`
@@ -1507,6 +1508,8 @@ constructor(opts: SandboxConnectionOptions)
 | `files` | `SandboxFiles` | File operations bound to this connection. |
 | `processes` | `SandboxProcesses` | Process-supervisor operations bound to this connection. |
 | `pty` | `SandboxPty` | Interactive-terminal operations bound to this connection. |
+| `browser` | `SandboxBrowser` | DevTools access bound to this connection. |
+| `endpoint(path)` | `{ url, headers }` | The URL of a runtime route and its auth header, for a client that opens its own connection. |
 | `exec(command, options?)` | `Promise<ExecResult>` | Buffered command execution. |
 | `execStream(command, options?)` | `AsyncGenerator<ExecStreamEvent>` | Streaming command execution. |
 | `request(req)` | `Promise<Response>` | Low-level runtime request; throws a typed `APIError` on non-2xx. |
@@ -1541,7 +1544,7 @@ Exported from the `@neevcloud/sdk/agent-tools` subpath (`src/agent-tools.ts`), n
 | `FatalGuard` | class | Per-run guard for frameworks that would hand a thrown error to the model; see below. |
 | `FATAL_ERROR` | const `string` | `"The sandbox call failed and the run is stopping."`, the error a `FatalGuard` answers with; identical to the Python SDK's. |
 | `FATAL_RESULT` | const `Readonly<ToolErrorResult>` | `{ error: FATAL_ERROR }`; frozen; the same object every time a `FatalGuard` answers. |
-| `ToolName` | type alias (union) | `"run_command" \| "write_file" \| "read_file" \| "expose_port" \| "checkpoint" \| "rollback" \| "start_process" \| "read_process_output" \| "stop_process" \| "stat_path" \| "move_path" \| "delete_path" \| "list_processes" \| "computer_screenshot" \| "computer_click" \| "computer_type" \| "computer_key"`. |
+| `ToolName` | type alias (union) | `"run_command" \| "write_file" \| "read_file" \| "expose_port" \| "checkpoint" \| "rollback" \| "start_process" \| "read_process_output" \| "stop_process" \| "stat_path" \| "move_path" \| "delete_path" \| "list_processes" \| "computer_screenshot" \| "computer_click" \| "computer_type" \| "computer_key" \| "computer_cursor_position" \| "computer_windows"`. |
 | `ToolErrorResult` | interface (type) | `{ error: string }`. |
 | `ToolResult` | type alias (union) | Every `*ToolResult` plus `ToolErrorResult`. |
 | `RunCommandToolArgs` / `RunCommandToolResult` | interface (type) | `{ command, cwd?, timeout_s? }` → `{ exit_code, stdout, stderr }`. |
@@ -1557,11 +1560,14 @@ Exported from the `@neevcloud/sdk/agent-tools` subpath (`src/agent-tools.ts`), n
 | `MovePathToolArgs` / `MovePathToolResult` | interface (type) | `{ source, destination }` → `{ ok: true }`. |
 | `DeletePathToolArgs` / `DeletePathToolResult` | interface (type) | `{ path, recursive? }` → `{ ok: true }`. |
 | `ListProcessesToolArgs` / `ListProcessesToolResult` / `ListedProcess` | type alias / interface (type) | `{}` → `{ processes: [{ process_id, command, state, exit_code? }] }`. |
-| `ComputerScreenshotToolArgs` / `ComputerScreenshotToolResult` | interface (type) | `{ format?, quality? }` → `{ data, media_type, width, height }`, `data` in base64. |
-| `ComputerClickToolArgs` / `ComputerClickToolResult` | interface / type alias (type) | `{ x, y, button?, double? }` → `{ x, y }`, where the pointer ended up. |
-| `ComputerTypeToolArgs` / `ComputerKeyToolArgs` / `ComputerInputToolResult` | interface (type) | `{ text }` / `{ key }` → `{ ok: true }`. |
-| `isScreenshotResult(result)` | function | True when a `ToolResult` is a `ComputerScreenshotToolResult`. |
-| `screenshotText(result)` | function | The display-size line the adapters send beside a screenshot image. |
+| `ComputerScreenshotToolArgs` / `ComputerScreenshotToolResult` / `ComputerUnchangedToolResult` | interface (type) | `{ format?, quality?, scale_to?, max_long_edge?, region?, if_changed_since?, changed_region_only? }` → `{ data, media_type, width, height, text, token? }` (image size, `data` in base64), or `{ unchanged: true, token, text }`. |
+| `ComputerClickToolArgs` / `ComputerClickToolResult` | interface / type alias (type) | `{ x, y, button?, double?, screenshot_after?, format?, scale_to?, max_long_edge? }` → `{ x, y, display_x, display_y, screenshot? }`. |
+| `ComputerTypeToolArgs` / `ComputerKeyToolArgs` / `ComputerInputToolResult` | interface (type) | `{ text }` / `{ key }`, each with `screenshot_after?, format?, scale_to?, max_long_edge?` → `{ ok: true, screenshot? }`. |
+| `ComputerCursorPositionToolArgs` / `ComputerCursorPositionToolResult` | interface / type alias (type) | `{ scale_to?, max_long_edge? }` → `{ x, y, display_x, display_y }`. |
+| `ComputerWindowsToolArgs` / `ComputerWindowsToolResult` | type alias (type) | `{}` → `{ windows: [{ id, title, x, y, width, height, focused }], note }`; titles are untrusted. |
+| `isScreenshotResult(result)` / `isUnchangedResult(result)` | function | True when a `ToolResult` is a screenshot image / an unchanged screen. |
+| `screenshotText(result)` | function | The text the adapters send beside a screenshot image: its size and token. |
+| `toolContent(result)` / `ToolContent` | function / type | The text and image blocks every adapter sends to the model for a result. |
 
 ### `new SandboxTools(sandbox, options?)`
 
@@ -1592,8 +1598,9 @@ Opt-in tools (`expose_port`; `checkpoint`/`rollback`; `start_process`/`read_proc
 | `readProcessOutput(args)` | `Promise<ReadProcessOutputToolResult \| ToolErrorResult>` | `wait_s` clamped to 0–60 (default 0) waits for a running process to exit first; `exit_code` is absent while running or once the status has expired. |
 | `stopProcess(args)` | `Promise<StopProcessToolResult \| ToolErrorResult>` | SIGTERM; `ok` is false if it had already exited. |
 | `listProcesses(args?)` | `Promise<ListProcessesToolResult \| ToolErrorResult>` | `command` is the program and args joined with spaces, or the command given to `start_process` for an `sh -lc` process; `exit_code` only once exited. |
-| `computerScreenshot(args?)` | `Promise<ComputerScreenshotToolResult \| ToolErrorResult>` | JPEG by default, `quality` clamped to 1–100 (default 80) and ignored for PNG; the size comes from `sandbox.computer.status()`, and a display without one → `{ error: "the desktop is not ready; try again shortly" }`. |
-| `computerClick(args)` | `Promise<ComputerClickToolResult \| ToolErrorResult>` | `button` left by default; a click outside the display is an error result. |
+| `computerScreenshot(args?)` | `Promise<ComputerScreenshotToolResult \| ComputerUnchangedToolResult \| ToolErrorResult>` | JPEG by default, `quality` clamped to 1–100 (default 80) and ignored for PNG; taken as a one-step batch so the reply carries the token. A zoomed `region` or a `changed_region_only` crop says not to click on its pixels; a refused step → `{ error: "the desktop refused the screenshot (<reason>)" }`. |
+| `computerClick(args)` | `Promise<ComputerClickToolResult \| ToolErrorResult>` | `button` left by default; `scale_to` or `max_long_edge` makes x and y scaled pixels; `screenshot_after` is JPEG at quality 80 unless `format` is png. A click outside the display is an error result. |
+| `computerCursorPosition(args?)` / `computerWindows(args?)` | `Promise<ComputerCursorPositionToolResult \| ToolErrorResult>` / `Promise<ComputerWindowsToolResult \| ToolErrorResult>` | The pointer, scaled when a scale is given; the windows. |
 | `computerType(args)` / `computerKey(args)` | `Promise<ComputerInputToolResult \| ToolErrorResult>` | In every computer tool, `ComputerUseNotEnabledError` becomes its message as an error result, and a 503 for a desktop that is down (`display_unavailable`, `desktop_unavailable`) becomes the not-ready error result; other 503s throw. |
 
 Argument handling:

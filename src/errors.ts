@@ -58,6 +58,18 @@ export class ComputerUseNotEnabledError extends NeevError {
   }
 }
 
+// Raised by `sandbox.browser` when no browser listens for DevTools in the sandbox; the 412 is the cause.
+export class BrowserNotRunningError extends NeevError {
+  override readonly cause?: unknown;
+
+  constructor(cause?: unknown) {
+    super(
+      "no browser is listening for DevTools in this sandbox: start a Chromium-based browser with --remote-debugging-port=9222, its own --user-data-dir and --no-sandbox, or run `chromium` in the Playwright template",
+    );
+    this.cause = cause;
+  }
+}
+
 // Returns the first non-empty string among values.
 function firstText(...values: Array<string | undefined>): string | undefined {
   return values.find((v) => typeof v === "string" && v.length > 0);

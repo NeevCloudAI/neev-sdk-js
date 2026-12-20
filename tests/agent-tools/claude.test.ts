@@ -5,7 +5,16 @@ import { describe, expect, it } from "vitest";
 import { FATAL_ERROR, PARAMETERS, TITLES } from "../../src/agent-tools.js";
 import { type ClaudeOptions, type ClaudeQuery, toClaude } from "../../src/agent-tools/claude.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
+import {
+  ALL,
+  IMAGE_TEXT,
+  SCREENSHOT_STEP,
+  SCREENSHOT_TEXT,
+  TOKEN,
+  UNCHANGED_TEXT,
+  fakeComputerTools,
+  fakeTools,
+} from "./sandbox.js";
 
 // Connects an MCP client to the in-process server, the way the Claude Code CLI reaches it.
 async function connect(options: ClaudeOptions) {
@@ -108,7 +117,17 @@ describe("toClaude", () => {
       { type: "image", data: "AQL/", mimeType: "image/jpeg" },
       { type: "text", text: SCREENSHOT_TEXT },
     ]);
-    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+    expect(calls).toEqual([["batch", [SCREENSHOT_STEP]]]);
+  });
+
+  it("returns an unchanged screen to Claude as text alone", async () => {
+    const { tools } = await fakeComputerTools();
+    const client = await connect(toClaude(tools).options());
+    const res = await client.callTool({
+      name: "computer_screenshot",
+      arguments: { if_changed_since: TOKEN },
+    });
+    expect(res.content).toEqual([{ type: "text", text: UNCHANGED_TEXT }]);
   });
 
   it("returns the other computer tools' results as JSON text", async () => {
@@ -117,6 +136,20 @@ describe("toClaude", () => {
     const res = await client.callTool({ name: "computer_key", arguments: { key: "enter" } });
     expect(res.content).toEqual([{ type: "text", text: '{"ok":true}' }]);
     expect(calls).toEqual([["key", "enter"]]);
+  });
+
+  it("returns a screenshot_after to Claude as an image before the result", async () => {
+    const { tools } = await fakeComputerTools();
+    const client = await connect(toClaude(tools).options());
+    const res = await client.callTool({
+      name: "computer_key",
+      arguments: { key: "enter", screenshot_after: true },
+    });
+    expect(res.content).toEqual([
+      { type: "image", data: "AQL/", mimeType: "image/jpeg" },
+      { type: "text", text: IMAGE_TEXT },
+      { type: "text", text: '{"ok":true}' },
+    ]);
   });
 
   it("returns arguments outside the schema to Claude without a sandbox call", async () => {
