@@ -1,7 +1,7 @@
 // The NeevCloud sandbox tools as OpenAI Agents SDK function tools.
 
 import { type FunctionTool, tool } from "@openai/agents";
-import { type SandboxTools, isScreenshotResult, screenshotText } from "../agent-tools.js";
+import { type SandboxTools, toolContent } from "../agent-tools.js";
 
 /** Returns the enabled sandbox tools as function tools; a call that throws ends Runner.run, so no FatalGuard is needed. */
 export function toOpenAIAgents(tools: SandboxTools): FunctionTool[] {
@@ -18,12 +18,13 @@ export function toOpenAIAgents(tools: SandboxTools): FunctionTool[] {
         throw err;
       },
       execute: async (args) => {
-        const result = await spec.call(args);
-        if (!isScreenshotResult(result)) return JSON.stringify(result);
-        return [
-          { type: "image", image: { data: result.data, mediaType: result.media_type } },
-          { type: "text", text: screenshotText(result) },
-        ];
+        const content = toolContent(await spec.call(args));
+        if (content.length === 1 && content[0]?.type === "text") return content[0].text;
+        return content.map((block) =>
+          block.type === "image"
+            ? { type: "image", image: { data: block.data, mediaType: block.media_type } }
+            : block,
+        );
       },
     }),
   ) as FunctionTool[];

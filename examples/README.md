@@ -58,7 +58,8 @@ No model needed: these use only the SDK.
 | [`sandbox-metrics.ts`](./sandbox-metrics.ts) | `sandbox.metrics()` polled under CPU load | `npx tsx examples/sandbox-metrics.ts` |
 | [`processes.ts`](./processes.ts) | `sandbox.processes` — start a detached process, follow/poll its output, list, kill, wait | `npx tsx examples/processes.ts` |
 | [`code-interpreter.ts`](./code-interpreter.ts) | `sandbox.code` — run Python with state kept between runs, catch an exception, use a second context | `npx tsx examples/code-interpreter.ts` |
-| [`computer-use.ts`](./computer-use.ts) | `sandbox.computer` — a desktop sandbox: start Chromium, type into it, save a screenshot to `computer-use.png` | `npx tsx examples/computer-use.ts` |
+| [`computer-use.ts`](./computer-use.ts) | `sandbox.computer` — a desktop sandbox: start Chromium, type into it, save a screenshot to `computer-use.png`, list windows, check a screenshot token | `npx tsx examples/computer-use.ts` |
+| [`browser-devtools.ts`](./browser-devtools.ts) | `sandbox.browser` — start `chromium` in a Playwright-template sandbox and drive it with Playwright over DevTools (needs `npm install playwright`) | `npx tsx examples/browser-devtools.ts` |
 | [`process-pool.ts`](./process-pool.ts) | Manage several detached processes: start a pool, `list()`/`status()`, then `killAll()` | `npx tsx examples/process-pool.ts` |
 | [`pty.ts`](./pty.ts) | `sandbox.pty` — interactive terminal over a WebSocket (needs `pnpm add -D ws @types/ws`) | `npx tsx examples/pty.ts` |
 | [`preview-url.ts`](./preview-url.ts) | `sandbox.getUrl({ port })` — serve on a port, get its preview URL, rotate its slug, list and revoke ports | `npx tsx examples/preview-url.ts` |

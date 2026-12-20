@@ -39,6 +39,7 @@ try {
 | `ConflictError` | 409 | Conflicts with the current state, such as a name in use or a paused agent |
 | `PreconditionFailedError` | 412 | A precondition failed |
 | `ComputerUseNotEnabledError` | | A `sandbox.computer` call on a sandbox created without a desktop. A `NeevError`; `cause` holds the 412, when there was one |
+| `BrowserNotRunningError` | | A `sandbox.browser` call with no browser listening for DevTools in the sandbox; see [Browser DevTools](./sandboxes.md#browser-devtools). A `NeevError`; `cause` holds the 412 |
 | `TooEarlyError` | 425 | Not ready yet, such as an agent still provisioning; retry later |
 | `RateLimitError` | 429 | Too many requests, or a paused sandbox that didn't wake |
 | `InternalServerError` | Other 5xx | The server failed to handle a valid request |

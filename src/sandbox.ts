@@ -1,3 +1,4 @@
+import { SandboxBrowser } from "./browser.js";
 import type { Scope } from "./client.js";
 import { SandboxCode } from "./code.js";
 import { SandboxComputer } from "./computer.js";
@@ -78,6 +79,8 @@ export class Sandbox {
   private ptyProxy?: SandboxPty;
   // Cached computer-use facade, so its capability check runs once per sandbox.
   private computerProxy?: SandboxComputer;
+  // Cached browser facade; its connection is resolved lazily on first use.
+  private browserProxy?: SandboxBrowser;
 
   constructor(sandboxes: Sandboxes, data: SandboxData, scope?: Scope) {
     this.sandboxes = sandboxes;
@@ -185,6 +188,15 @@ export class Sandbox {
       this.computerProxy = new SandboxComputer(() => this.ensureConnection());
     }
     return this.computerProxy;
+  }
+
+  // Drives a browser running in the sandbox over DevTools, such as with Playwright. In the
+  // Playwright template, run `chromium`; see BrowserNotRunningError for your own image.
+  get browser(): SandboxBrowser {
+    if (!this.browserProxy) {
+      this.browserProxy = new SandboxBrowser(() => this.ensureConnection());
+    }
+    return this.browserProxy;
   }
 
   // Interactive PTY sessions on this sandbox's runtime. Like `files`, the connection

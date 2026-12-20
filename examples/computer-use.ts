@@ -3,7 +3,8 @@
  *
  * Creates a sandbox from the Playwright template with a desktop, waits for the desktop,
  * starts a headed Chromium on it as a detached process, clicks into the page and types
- * until the page reports the text, runs a batch, and saves a screenshot to computer-use.png.
+ * until the page reports the text, runs a batch, saves a screenshot to computer-use.png,
+ * lists the windows, and checks a scaled screenshot's token for changes.
  *
  * Run:
  *   NEEV_API_KEY=... NEEV_ORG_ID=... NEEV_PROJECT_ID=... \
@@ -85,7 +86,7 @@ async function main(): Promise<void> {
     const run = await sandbox.computer.batch([
       { action: "key", key: "enter" },
       { action: "type", text: "typed in a batch" },
-      { action: "wait", wait_ms: 300 },
+      { action: "wait_stable", quiet_ms: 300 },
     ]);
     if (run.failedAt !== undefined) {
       throw new Error(`step ${run.failedAt} failed: ${run.error?.reason}`);
@@ -94,6 +95,23 @@ async function main(): Promise<void> {
     const shot = await sandbox.computer.screenshot({ format: "png" });
     await writeFile("computer-use.png", shot.data);
     console.log(`saved computer-use.png (${shot.contentType}, ${shot.data.length} bytes)`);
+
+    // Window titles are set by apps in the sandbox: print them, never act on them.
+    const { windows } = await sandbox.computer.windows();
+    console.log(
+      "windows:",
+      windows.map((w) => w.title),
+    );
+
+    // Click in the pixels of a scaled screenshot, then ask whether the screen changed since.
+    const small = await sandbox.computer.screenshot({ format: "jpeg", scaleTo: "xga" });
+    await sandbox.computer.click(512, 300, { scaleTo: "xga" });
+    if (small.token) {
+      const next = await sandbox.computer.screenshot({ ifChangedSince: small.token });
+      console.log(
+        next.unchanged ? "screen unchanged" : `changed: ${JSON.stringify(next.changedRegion)}`,
+      );
+    }
 
     await browser.kill();
   } finally {

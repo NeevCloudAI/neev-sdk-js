@@ -20,6 +20,7 @@ field, see the [API inventory](./api-inventory.md).
   - [Terminals and SSH](#terminals-and-ssh): `sandbox.pty`, `sandbox.ssh`
   - [Code interpreter](#code-interpreter): `sandbox.code`
   - [Computer use](#computer-use): `sandbox.computer`
+  - [Browser DevTools](#browser-devtools): `sandbox.browser`
   - [Low-level connection](#low-level-connection)
 - [Agents](#agents): [`neev.agents`](#neevagents), [Agent templates](#agent-templates), [`Agent` handle](#agent-handle)
 - [Agent tools](#agent-tools): [The tool contract](#the-tool-contract), [Framework adapters](#framework-adapters)
@@ -581,18 +582,29 @@ Sandboxes created with `desktop: { enabled: true }` have a desktop. Elsewhere, e
 `sandbox.computer` call throws `ComputerUseNotEnabledError`. Coordinates are display
 pixels; every method also takes `{ signal }`.
 
+Pointer calls (`move`, `click`, `drag`, `scroll`) take `{ coordinateSpace?: "display" |
+"scaled", scaleTo?: "xga" | "wxga", maxLongEdge? }`: with `"scaled"`, x and y are pixels of
+a screenshot taken with the same scale. A scale without `coordinateSpace` sends `"scaled"`.
+They return `{ x, y, display_x, display_y }`. Pointer
+calls, `type` and `key` also take `{ screenshotAfter?, format?, quality? }` and then return
+the screen after the call as `screenshot`: `{ format, width, height, display_width,
+display_height, scale, data, token }`, with `data` in base64. Pass `token` as
+`ifChangedSince` on a later screenshot.
+
 | Method | Returns | Summary |
 | ------ | ------- | ------- |
 | `isEnabled()` | `Promise<boolean>` | Whether the sandbox has a desktop; checked once and cached, like every call's own check. |
 | `status(options?)` | `Promise<ComputerUseStatus>` | `ready`, and the `display` size once it is up. |
-| `screenshot(options?)` | `Promise<Screenshot>` | The whole screen as `{ data, contentType }`; `{ format?: "png" \| "jpeg", quality? }`. |
-| `move(x, y, options?)` | `Promise<ComputerUsePoint>` | Moves the pointer; returns where it ended up, `{ x, y }`. |
-| `click(x, y, options?)` | `Promise<ComputerUsePoint>` | Clicks; `{ button?, double? }`. Returns the pointer `{ x, y }`. |
-| `drag(x, y, toX, toY, options?)` | `Promise<ComputerUsePoint>` | Presses, moves and releases; `{ button? }`. Returns the pointer `{ x, y }`. |
-| `scroll(x, y, direction, options?)` | `Promise<ComputerUsePoint>` | Scrolls `up`, `down`, `left` or `right`; `{ amount? }` notches. Returns the pointer `{ x, y }`. |
-| `type(text, options?)` | `Promise<void>` | Types up to 4096 characters into the focused window. |
-| `key(key, options?)` | `Promise<void>` | Presses a key or combination, such as `enter` or `ctrl+l`. |
-| `batch(steps, options?)` | `Promise<ComputerUseBatchResult>` | Up to 32 steps in one call. A step that fails while running stops the batch and sets `failedAt` and `error`; a malformed batch (an invalid step, more than 32 steps, too much typed text) throws its 4xx. |
+| `screenshot(options?)` | `Promise<Screenshot \| ScreenshotUnchanged>` | The screen as `{ unchanged: false, data, contentType, token?, scale?, displayWidth?, displayHeight?, changedRegion? }`; `{ format?: "png" \| "jpeg", quality?, scaleTo?, maxLongEdge?, region?, ifChangedSince?, changedRegionOnly? }`. With `ifChangedSince`, an unchanged screen returns `{ unchanged: true, token }`; without it, the type is `Screenshot`. |
+| `position(options?)` | `Promise<ComputerUsePoint>` | Where the pointer is; `{ coordinateSpace?, scaleTo?, maxLongEdge? }`. |
+| `windows(options?)` | `Promise<ComputerUseWindows>` | `{ windows: [{ id, title, x, y, width, height, focused }], note }`. Titles are set by apps in the sandbox: untrusted text. |
+| `move(x, y, options?)` | `Promise<ComputerUsePoint>` | Moves the pointer; returns where it ended up. |
+| `click(x, y, options?)` | `Promise<ComputerUsePoint>` | Clicks; `{ button?, double? }`. Returns the pointer. |
+| `drag(x, y, toX, toY, options?)` | `Promise<ComputerUsePoint>` | Presses, moves and releases; `{ button? }`. Returns the pointer. |
+| `scroll(x, y, direction, options?)` | `Promise<ComputerUsePoint>` | Scrolls `up`, `down`, `left` or `right`; `{ amount? }` notches. Returns the pointer. |
+| `type(text, options?)` | `Promise<ComputerUseInputResult>` | Types up to 4096 characters into the focused window. |
+| `key(key, options?)` | `Promise<ComputerUseInputResult>` | Presses a key or combination, such as `enter` or `ctrl+l`. |
+| `batch(steps, options?)` | `Promise<ComputerUseBatchResult>` | Up to 32 steps in one call, in the API's field names. Adds `wait_stable` (`{ quiet_ms?, timeout_ms? }` → `{ waited_ms, timed_out }`) and `hold: "down" \| "up"` on `key` steps; held keys are released when the batch ends. Only the last step may be a screenshot or take `screenshot_after`. A step that fails while running stops the batch and sets `failedAt` and `error`; a malformed batch (an invalid step, more than 32 steps, too much typed text) throws its 4xx. |
 
 ```ts
 const result = await sandbox.computer.batch([
@@ -604,14 +616,29 @@ const result = await sandbox.computer.batch([
 ]);
 ```
 
+### Browser DevTools
+
+`sandbox.browser` reaches a browser running in the sandbox over the Chrome DevTools
+Protocol. Start a Chromium-based browser with `--remote-debugging-port=9222`, its own
+`--user-data-dir` and `--no-sandbox` (headless works, no desktop needed), or run
+`chromium` in the Playwright template.
+Without a running browser, `version` and `connectPlaywright` throw `BrowserNotRunningError`.
+
+| Method | Returns | Summary |
+| ------ | ------- | ------- |
+| `cdpUrl()` | `Promise<BrowserCdpEndpoint>` | `{ url, headers }`: the `https` DevTools URL and the auth header. Pass the URL as is to a CDP client, such as Puppeteer's `browserURL`. |
+| `version(options?)` | `Promise<BrowserVersion>` | The browser's DevTools version, with `Browser` and `webSocketDebuggerUrl`. |
+| `connectPlaywright(chromium?, options?)` | `Promise<Browser>` | Checks the browser, then returns `chromium.connectOverCDP(url, { headers, timeout })`. Without `chromium`, loads the optional `playwright` package. |
+
 ### Low-level connection
 
 Listed for completeness; prefer the handle methods above.
 
 | API | Summary |
 | --- | ------- |
-| `neev.createSandboxConnection(connectUrl)` | Returns a `SandboxConnection` to one sandbox's runtime, with `exec`, `execStream`, and `files`, `processes`, `code`, `computer` and `pty`. It doesn't wait for the sandbox to be Ready. |
-| `SandboxFiles`, `SandboxProcesses`, `SandboxCode`, `SandboxComputer`, `SandboxPty` | The facades behind `sandbox.files`, `.processes`, `.code`, `.computer` and `.pty`. |
+| `neev.createSandboxConnection(connectUrl)` | Returns a `SandboxConnection` to one sandbox's runtime, with `exec`, `execStream`, and `files`, `processes`, `code`, `computer`, `browser` and `pty`. It doesn't wait for the sandbox to be Ready. |
+| `connection.endpoint(path)` | Returns `{ url, headers }` for a runtime route, for a client that opens its own connection. |
+| `SandboxFiles`, `SandboxProcesses`, `SandboxCode`, `SandboxComputer`, `SandboxBrowser`, `SandboxPty` | The facades behind `sandbox.files`, `.processes`, `.code`, `.computer`, `.browser` and `.pty`. |
 | `openSshTunnel(connection, options?)` | The function behind `sandbox.ssh()`. |
 
 ```ts
@@ -762,7 +789,7 @@ Guide: [Agent tools](./agent-tools.md). Full symbol list:
 | `expose_port` | `exposePort({ port })` | `allowPreview` |
 | `checkpoint` / `rollback` | `checkpoint({ label? })` / `rollback({ checkpoint_id })` | `allowRollback` |
 | `start_process` / `read_process_output` / `stop_process` / `list_processes` | `startProcess({ command, cwd? })` / `readProcessOutput({ process_id, cursor?, wait_s? })` / `stopProcess({ process_id })` / `listProcesses()` | `allowProcesses` |
-| `computer_screenshot` / `computer_click` / `computer_type` / `computer_key` | `computerScreenshot({ format?, quality? })` / `computerClick({ x, y, button?, double? })` / `computerType({ text })` / `computerKey({ key })` | `SandboxTools.create` on a sandbox with a desktop |
+| `computer_screenshot` / `computer_click` / `computer_type` / `computer_key` / `computer_cursor_position` / `computer_windows` | `computerScreenshot({ format?, quality?, scale_to?, max_long_edge?, region?, if_changed_since?, changed_region_only? })` / `computerClick({ x, y, button?, double?, screenshot_after?, format?, scale_to?, max_long_edge? })` / `computerType({ text, screenshot_after?, format?, scale_to?, max_long_edge? })` / `computerKey({ key, ... })` / `computerCursorPosition({ scale_to?, max_long_edge? })` / `computerWindows()` | `SandboxTools.create` on a sandbox with a desktop |
 
 ```ts
 import { DESCRIPTIONS, PARAMETERS, SandboxTools } from "@neevcloud/sdk/agent-tools";
@@ -786,9 +813,10 @@ const result = await tools.call("run_command", { command: "npm test", timeout_s:
 - `toOpenAIAgents`: a sandbox call that throws ends `run`.
 - `toAiSdk`: pass `abortSignal: guard.signal`, and call `guard.raiseIfFailed()` after the
   run, also when it throws.
-- Every adapter returns `computer_screenshot` to the model as an image plus a line of text
-  with the display size: an MCP image block for Claude, an image output for OpenAI Agents,
-  and `toModelOutput` content for the AI SDK.
+- Every adapter sends a result as the blocks `toolContent(result)` returns: a screenshot
+  as an image plus its text (size and token), an unchanged screen as text alone, and a
+  `screenshot_after` as an image, its text and the rest of the result as JSON. Claude gets
+  MCP image blocks, OpenAI Agents image outputs, and the AI SDK `toModelOutput` content.
 
 ```ts
 import { generateText, stepCountIs } from "ai";
@@ -821,6 +849,8 @@ Every failure is a `NeevError` subclass. Guide: [Errors](./errors.md).
 | `NotFoundError` | 404 | The resource does not exist. |
 | `ConflictError` | 409 | Conflicts with the current state. |
 | `PreconditionFailedError` | 412 | A precondition failed. |
+| `ComputerUseNotEnabledError` | | A `sandbox.computer` call on a sandbox without a desktop. |
+| `BrowserNotRunningError` | | A `sandbox.browser` call with no browser running in the sandbox. |
 | `TooEarlyError` | 425 | Not ready yet, such as an agent still provisioning; retry later. |
 | `RateLimitError` | 429 | Rate limit exceeded, or a paused sandbox that didn't wake. |
 | `InternalServerError` | Other 5xx | The server failed to handle a valid request. |
