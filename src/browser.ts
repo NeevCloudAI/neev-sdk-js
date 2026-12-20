@@ -12,7 +12,7 @@ const START_RETRY_MS = 500;
 
 // Where to reach the sandbox browser's DevTools and the headers to send there.
 export interface BrowserCdpEndpoint {
-  // An https URL for Playwright's connectOverCDP.
+  // The DevTools WebSocket: the sandbox's connect URL as wss (ws for http) plus the route.
   url: string;
   headers: Record<string, string>;
 }
@@ -21,8 +21,6 @@ export interface BrowserCdpEndpoint {
 export interface BrowserVersion {
   // Browser name and version.
   Browser?: string;
-  // The DevTools WebSocket, through this sandbox.
-  webSocketDebuggerUrl?: string;
   [field: string]: unknown;
 }
 
@@ -56,10 +54,11 @@ export class SandboxBrowser {
     this.resolve = typeof conn === "function" ? conn : () => Promise.resolve(conn);
   }
 
-  // Returns the DevTools URL and auth headers for Playwright's connectOverCDP. Other CDP
-  // clients, such as Puppeteer, take `version()`'s webSocketDebuggerUrl and these headers.
+  // Returns the DevTools WebSocket URL and auth headers, for Playwright's connectOverCDP
+  // or Puppeteer's `connect({ browserWSEndpoint: url, headers })`.
   async cdpUrl(): Promise<BrowserCdpEndpoint> {
-    return (await this.resolve()).endpoint(CDP_PATH);
+    const { url, headers } = (await this.resolve()).endpoint(CDP_PATH);
+    return { url: url.replace(/^http/, "ws"), headers };
   }
 
   // Returns the browser's DevTools version; throws BrowserNotRunningError without a browser.

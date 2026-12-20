@@ -10,10 +10,7 @@ import {
 } from "../src/index.js";
 import { json, mockFetch, sandboxData } from "./helpers.js";
 
-const VERSION = {
-  Browser: "Chrome/140.0",
-  webSocketDebuggerUrl: "wss://sbx.example/v1/browser/cdp",
-};
+const VERSION = { Browser: "Chrome/140.0", "Protocol-Version": "1.3" };
 // A fresh Response per use, since a body reads only once.
 const notRunning = () =>
   json(412, {
@@ -22,7 +19,7 @@ const notRunning = () =>
     message: "no browser is listening",
   });
 const CDP = {
-  url: "https://sbx.example/v1/browser/cdp",
+  url: "wss://sbx.example/v1/browser/cdp",
   headers: { authorization: "Bearer k" },
 };
 
@@ -57,11 +54,23 @@ describe("browser", () => {
     vi.doUnmock("playwright");
   });
 
-  it("success: cdpUrl returns the https route and the auth header", async () => {
-    const { conn, calls } = connection([]);
-    expect(await conn.browser.cdpUrl()).toEqual(CDP);
-    expect(calls).toHaveLength(0);
-  });
+  it.each([
+    ["https://sbx.example/", "wss://sbx.example/v1/browser/cdp"],
+    ["https://sbx.example/base", "wss://sbx.example/base/v1/browser/cdp"],
+    ["http://localhost:8080", "ws://localhost:8080/v1/browser/cdp"],
+  ])(
+    "success: cdpUrl turns connect URL %s into %s with the auth header",
+    async (connectUrl, url) => {
+      const mock = mockFetch([]);
+      const conn = new SandboxConnection({
+        connectUrl,
+        apiKey: "k",
+        dispatch: (req) => mock.fetch(req),
+      });
+      expect(await conn.browser.cdpUrl()).toEqual({ url, headers: { authorization: "Bearer k" } });
+      expect(mock.calls).toHaveLength(0);
+    },
+  );
 
   it("success: a sandbox handle resolves its connection first", async () => {
     const mock = mockFetch([
@@ -76,7 +85,7 @@ describe("browser", () => {
     expect(mock.calls[1]?.url).toBe("https://sbx.example/v1/browser/cdp/json/version");
   });
 
-  it("success: version gets the browser's version", async () => {
+  it("success: version gets the browser's version, which has no WebSocket URL", async () => {
     const { conn, calls } = connection([json(200, VERSION)]);
     expect(await conn.browser.version()).toEqual(VERSION);
     expect(calls[0]?.method).toBe("GET");
@@ -101,14 +110,16 @@ describe("browser", () => {
     expect(err).not.toBeInstanceOf(BrowserNotRunningError);
   });
 
-  it("success: connectPlaywright checks the browser, then connects over the https URL", async () => {
+  it("success: connectPlaywright checks the browser, then connects over the wss URL", async () => {
     const { conn, calls } = connection([json(200, VERSION)]);
     const fake = fakeChromium();
     expect(await conn.browser.connectPlaywright(fake.chromium, { timeout: 5000 })).toBe(
       fake.browser,
     );
     expect(calls.map((c) => new URL(c.url).pathname)).toEqual(["/v1/browser/cdp/json/version"]);
-    expect(fake.calls).toEqual([[CDP.url, { headers: CDP.headers, timeout: 5000 }]]);
+    expect(fake.calls).toEqual([
+      ["wss://sbx.example/v1/browser/cdp", { headers: CDP.headers, timeout: 5000 }],
+    ]);
   });
 
   describe("waiting for a browser that is starting", () => {
