@@ -148,7 +148,7 @@ describe("toClaude", () => {
     expect(res.content).toEqual([
       { type: "image", data: "AQL/", mimeType: "image/jpeg" },
       { type: "text", text: IMAGE_TEXT },
-      { type: "text", text: '{"ok":true}' },
+      { type: "text", text: "{}" },
     ]);
   });
 

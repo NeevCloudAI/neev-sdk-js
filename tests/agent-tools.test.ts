@@ -36,7 +36,7 @@ import {
   errorFromSandboxBody,
   errorFromStatus,
 } from "../src/errors.js";
-import { APIError, Neev } from "../src/index.js";
+import { APIError, Neev, SandboxConnection } from "../src/index.js";
 import type {
   ProcessInfo,
   ProcessLogsPage,
@@ -45,7 +45,7 @@ import type {
 } from "../src/processes.js";
 import type { Sandbox } from "../src/sandbox.js";
 import { errorText, shortError } from "../src/tool-text.js";
-import { json, sandboxData, snapshotData } from "./helpers.js";
+import { json, mockFetch, sandboxData, snapshotData } from "./helpers.js";
 
 type ApiErrorClass = typeof BadRequestError;
 
@@ -1334,12 +1334,9 @@ describe("agent-tools", () => {
     });
 
     it.each([
-      [
-        { scale_to: "wxga" },
-        { coordinateSpace: "scaled", scaleTo: "wxga", maxLongEdge: undefined },
-      ],
-      [{ max_long_edge: 800 }, { coordinateSpace: "scaled", scaleTo: undefined, maxLongEdge: 800 }],
-    ])("clicks in scaled pixels with %j", async (args, want) => {
+      [{ scale_to: "wxga" }, { scaleTo: "wxga", maxLongEdge: undefined }],
+      [{ max_long_edge: 800 }, { scaleTo: undefined, maxLongEdge: 800 }],
+    ])("clicks with the screenshot's scale %j", async (args, want) => {
       const { state, sandbox } = fakeSandbox();
       await (await SandboxTools.create(sandbox)).call("computer_click", { x: 1, y: 2, ...args });
       expect(state.calls[1]).toEqual([
@@ -1351,12 +1348,17 @@ describe("agent-tools", () => {
     });
 
     it.each([
-      ["computer_click", { x: 1, y: 2 }, { x: 1, y: 2, display_x: 2, display_y: 4 }],
-      ["computer_type", { text: "hi" }, { ok: true }],
-      ["computer_key", { key: "enter" }, { ok: true }],
+      [
+        "computer_click",
+        { x: 1, y: 2 },
+        { x: 1, y: 2, display_x: 2, display_y: 4 },
+        '{"display_x":2,"display_y":4,"x":1,"y":2}',
+      ],
+      ["computer_type", { text: "hi" }, { ok: true }, "{}"],
+      ["computer_key", { key: "enter" }, { ok: true }, "{}"],
     ])(
-      "returns %s's screenshot_after as an image, its text and the rest",
-      async (name, args, rest) => {
+      "returns %s's screenshot_after as an image, its text and the MCP server's JSON",
+      async (name, args, rest, text) => {
         const { state, sandbox } = fakeSandbox();
         const tools = await SandboxTools.create(sandbox);
         const result = await tools.call(name, {
@@ -1383,7 +1385,7 @@ describe("agent-tools", () => {
         expect(toolContent(result)).toEqual([
           { type: "image", data: "AQL/", media_type: "image/jpeg" },
           { type: "text", text: SHOT_TEXT },
-          { type: "text", text: JSON.stringify(rest) },
+          { type: "text", text },
         ]);
       },
     );
@@ -1425,9 +1427,9 @@ describe("agent-tools", () => {
     });
 
     it.each([
-      [{}, {}],
-      [{ scale_to: "xga" }, { coordinateSpace: "scaled", scaleTo: "xga", maxLongEdge: undefined }],
-      [{ max_long_edge: 512 }, { coordinateSpace: "scaled", scaleTo: undefined, maxLongEdge: 512 }],
+      [{}, { scaleTo: undefined, maxLongEdge: undefined }],
+      [{ scale_to: "xga" }, { scaleTo: "xga", maxLongEdge: undefined }],
+      [{ max_long_edge: 512 }, { scaleTo: undefined, maxLongEdge: 512 }],
     ])("reads the pointer position with %j", async (args, want) => {
       const { state, sandbox } = fakeSandbox();
       const tools = await SandboxTools.create(sandbox);
@@ -1438,6 +1440,37 @@ describe("agent-tools", () => {
         display_y: 12,
       });
       expect(state.calls[1]).toEqual(["computer.position", want]);
+    });
+
+    it.each([
+      [
+        "computer_click",
+        { x: 1, y: 2, scale_to: "wxga" },
+        "mouse/click",
+        { x: 1, y: 2, coordinate_space: "scaled", scale_to: "wxga" },
+      ],
+      ["computer_click", { x: 1, y: 2 }, "mouse/click", { x: 1, y: 2 }],
+      [
+        "computer_cursor_position",
+        { max_long_edge: 512 },
+        "mouse/position",
+        { coordinate_space: "scaled", max_long_edge: 512 },
+      ],
+      ["computer_cursor_position", {}, "mouse/position", {}],
+    ])("sends %s %j to the desktop as %s %j", async (name, args, route, body) => {
+      const mock = mockFetch([
+        json(200, { features: ["computeruse"] }),
+        json(200, { x: 1, y: 2, display_x: 1, display_y: 2 }),
+      ]);
+      const conn = new SandboxConnection({
+        connectUrl: "https://sbx.example",
+        apiKey: "k",
+        dispatch: (req) => mock.fetch(req),
+      });
+      const tools = await SandboxTools.create({ computer: conn.computer } as unknown as Sandbox);
+      await tools.call(name, args);
+      expect(mock.calls[1]?.url).toBe(`https://sbx.example/v1/computeruse/${route}`);
+      expect(mock.calls[1]?.body).toEqual(body);
     });
 
     it("lists the windows as JSON", async () => {

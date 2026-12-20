@@ -196,10 +196,10 @@ export type ComputerUseStep =
   | ({ action: "type"; text: string } & StepScreenshotAfter)
   // `hold: "down"` keeps the key down for the following steps; the batch releases it at the end.
   | ({ action: "key"; key: string; hold?: "down" | "up" } & StepScreenshotAfter)
-  | { action: "wait"; wait_ms: number }
+  | ({ action: "wait"; wait_ms: number } & StepScreenshotAfter)
   // Waits until the screen has not changed for quiet_ms (50-2000, default 300), at most
   // timeout_ms (50-5000, default 2000).
-  | { action: "wait_stable"; quiet_ms?: number; timeout_ms?: number }
+  | ({ action: "wait_stable"; quiet_ms?: number; timeout_ms?: number } & StepScreenshotAfter)
   | {
       action: "screenshot";
       format?: ScreenshotFormat;
@@ -217,6 +217,7 @@ export interface ComputerUseBatchResult {
   // `{waited_ms, timed_out}` for wait_stable, and `{format, width, height, display_width,
   // display_height, scale, data, token}` with base64 `data` for a screenshot. With
   // if_changed_since, a screenshot is `{token, unchanged: true}`, or adds `changed {x, y, w, h}`.
+  // With screenshot_after on the last step, its result carries `screenshot`.
   results: Array<Record<string, unknown>>;
   // Index of the step that failed, when one did.
   failedAt?: number;

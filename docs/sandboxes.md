@@ -289,8 +289,8 @@ See [`computer-use.ts`](../examples/computer-use.ts) · [reference](./api-refere
 
 ## Browser DevTools
 
-`sandbox.browser` connects a Chrome DevTools Protocol client, such as Playwright or
-Puppeteer, to a browser running in the sandbox. Start the browser first:
+`sandbox.browser` connects a Chrome DevTools Protocol client to a browser running in the
+sandbox. Start the browser first:
 
 - In the Playwright template, run `chromium`.
 - In your own image, start any Chromium-based browser with:
@@ -309,14 +309,24 @@ const page = browser.contexts()[0]?.pages()[0] ?? (await browser.newPage());
 await page.goto("https://example.com");
 ```
 
-The browser takes a moment to start; until it listens, calls throw
-`BrowserNotRunningError`, so retry on it. `connectPlaywright` checks that the browser is
-running, then calls
-`chromium.connectOverCDP` with the sandbox's URL and auth header. Playwright is an
-optional peer dependency: pass its `chromium`, or install `playwright` and omit it.
-For another client, `cdpUrl()` returns `{ url, headers }`; pass the `https` URL as it is,
-since the client reads the WebSocket address from it. `version()` returns the browser's
-DevTools version.
+`connectPlaywright` waits for a browser that is still starting, up to `startTimeout`
+milliseconds (15000 by default; `0` tries once). It then calls `chromium.connectOverCDP`
+with the sandbox's `https` URL, the auth header and your `timeout`, Playwright's own
+connect timeout. With no browser by then, it throws
+`BrowserNotRunningError`. Playwright is an optional peer dependency: pass its `chromium`,
+or install `playwright` and omit it.
+
+Other CDP clients, such as Puppeteer, connect to the WebSocket address from `version()`:
+
+```ts
+import puppeteer from "puppeteer-core";
+
+const { headers } = await sandbox.browser.cdpUrl();
+const { webSocketDebuggerUrl } = await sandbox.browser.version();
+const browser = await puppeteer.connect({ browserWSEndpoint: webSocketDebuggerUrl, headers });
+```
+
+`version()` does not wait: it throws `BrowserNotRunningError` until the browser listens.
 
 ### Bring your own image
 
