@@ -627,8 +627,8 @@ Without a running browser, `version` throws `BrowserNotRunningError` at once, an
 
 | Method | Returns | Summary |
 | ------ | ------- | ------- |
-| `cdpUrl()` | `Promise<BrowserCdpEndpoint>` | `{ url, headers }`: the `https` DevTools URL for Playwright's `connectOverCDP`, and the auth header. Other CDP clients, such as Puppeteer, use `connect({ browserWSEndpoint: (await sandbox.browser.version()).webSocketDebuggerUrl, headers })`. |
-| `version(options?)` | `Promise<BrowserVersion>` | The browser's DevTools version, with `Browser` and `webSocketDebuggerUrl`. |
+| `cdpUrl()` | `Promise<BrowserCdpEndpoint>` | `{ url, headers }`: the DevTools WebSocket URL (the connect URL as `wss`, plus `/v1/browser/cdp`) and the auth header. Playwright's `connectOverCDP` takes it, and Puppeteer `connect({ browserWSEndpoint: url, headers })`. |
+| `version(options?)` | `Promise<BrowserVersion>` | The browser's DevTools version, with `Browser`. |
 | `connectPlaywright(chromium?, options?)` | `Promise<Browser>` | Waits for the browser, then returns `chromium.connectOverCDP(url, { headers, timeout })`. `{ startTimeout?, timeout?, signal? }`: `startTimeout` is how long to wait for a browser that is still starting, in ms, 15000 by default; `0` tries once. `timeout` is Playwright's own connect timeout. Without `chromium`, loads the optional `playwright` package. |
 
 ### Low-level connection

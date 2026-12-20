@@ -311,19 +311,19 @@ await page.goto("https://example.com");
 
 `connectPlaywright` waits for a browser that is still starting, up to `startTimeout`
 milliseconds (15000 by default; `0` tries once). It then calls `chromium.connectOverCDP`
-with the sandbox's `https` URL, the auth header and your `timeout`, Playwright's own
-connect timeout. With no browser by then, it throws
+with the sandbox's DevTools WebSocket URL, the auth header and your `timeout`,
+Playwright's own connect timeout. With no browser by then, it throws
 `BrowserNotRunningError`. Playwright is an optional peer dependency: pass its `chromium`,
 or install `playwright` and omit it.
 
-Other CDP clients, such as Puppeteer, connect to the WebSocket address from `version()`:
+Other CDP clients, such as Puppeteer, connect to the WebSocket URL from `cdpUrl()`: the
+sandbox's connect URL as `wss` plus `/v1/browser/cdp`.
 
 ```ts
 import puppeteer from "puppeteer-core";
 
-const { headers } = await sandbox.browser.cdpUrl();
-const { webSocketDebuggerUrl } = await sandbox.browser.version();
-const browser = await puppeteer.connect({ browserWSEndpoint: webSocketDebuggerUrl, headers });
+const { url, headers } = await sandbox.browser.cdpUrl();
+const browser = await puppeteer.connect({ browserWSEndpoint: url, headers });
 ```
 
 `version()` does not wait: it throws `BrowserNotRunningError` until the browser listens.
