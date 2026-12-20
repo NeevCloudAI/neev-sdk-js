@@ -51,18 +51,40 @@ export { SandboxComputer } from "./computer.js";
 export type {
   ClickOptions,
   ComputerUseBatchResult,
+  ComputerUseInputResult,
   ComputerUseOptions,
   ComputerUsePoint,
+  ComputerUseRegion,
+  ComputerUseScreenshotData,
   ComputerUseStatus,
   ComputerUseStep,
+  ComputerUseWindow,
+  ComputerUseWindows,
+  CoordinateSpace,
   DragOptions,
+  InputOptions,
   MouseButton,
+  PointerOptions,
+  PositionOptions,
   Screenshot,
+  ScreenshotAfterOptions,
   ScreenshotFormat,
   ScreenshotOptions,
+  ScreenshotScale,
+  ScreenshotScaleOptions,
+  ScreenshotUnchanged,
   ScrollDirection,
   ScrollOptions,
 } from "./computer.js";
+
+export { SandboxBrowser } from "./browser.js";
+export type {
+  BrowserCdpEndpoint,
+  BrowserOptions,
+  BrowserVersion,
+  ConnectPlaywrightOptions,
+  PlaywrightChromium,
+} from "./browser.js";
 
 export { CodeResult, SandboxCode } from "./code.js";
 export type {
@@ -173,6 +195,7 @@ export {
   APITimeoutError,
   AuthenticationError,
   BadRequestError,
+  BrowserNotRunningError,
   ComputerUseNotEnabledError,
   ConflictError,
   DeadlineExceededError,

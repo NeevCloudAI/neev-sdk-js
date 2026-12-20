@@ -82,7 +82,7 @@ New to NeevCloud? [Getting started](./docs/getting-started.md) walks through eac
 
 **What you can do with a sandbox:** run commands and background processes, move files of
 any size, run Python in a stateful code interpreter, drive a desktop with mouse, keyboard
-and screenshots, open a terminal or an SSH tunnel,
+and screenshots, drive its browser with Playwright, open a terminal or an SSH tunnel,
 serve an app at a public preview URL, control which hosts it can reach, snapshot, fork and
 roll back, label it, read its audit trail, and pause it and wake it on use. The
 [Sandboxes guide](./docs/sandboxes.md) covers each one.

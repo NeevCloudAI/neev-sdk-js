@@ -218,22 +218,71 @@
     "properties": {
       "format": {
         "type": "string",
-        "description": "Image format. jpeg is smaller; png is exact.",
         "enum": [
           "jpeg",
           "png"
         ],
-        "default": "jpeg"
+        "description": "Image format; jpeg (the default) is smaller, png is exact."
       },
       "quality": {
         "type": "integer",
-        "description": "JPEG quality, 1 to 100.",
         "minimum": 1,
         "maximum": 100,
-        "default": 80
+        "description": "JPEG quality, 80 by default; ignored for png."
+      },
+      "scale_to": {
+        "type": "string",
+        "enum": [
+          "xga",
+          "wxga"
+        ],
+        "description": "Fit the image into xga (1024x768) or wxga (1280x800)."
+      },
+      "max_long_edge": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 8192,
+        "description": "Fit the image so its longest edge is at most this. Use this or scale_to."
+      },
+      "region": {
+        "type": "object",
+        "description": "Capture only this rectangle, in display pixels (computer_cursor_position's display_x and display_y).",
+        "properties": {
+          "x": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "y": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "w": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "h": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "x",
+          "y",
+          "w",
+          "h"
+        ],
+        "additionalProperties": false
+      },
+      "if_changed_since": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]{16}$",
+        "description": "The token of an earlier screenshot; if nothing changed since, no image is returned."
+      },
+      "changed_region_only": {
+        "type": "boolean",
+        "description": "With if_changed_since, return only the changed part of the screen; its position is in the reply."
       }
     },
-    "required": [],
     "additionalProperties": false
   },
   "computer_click": {
@@ -241,28 +290,52 @@
     "properties": {
       "x": {
         "type": "integer",
-        "description": "Horizontal position in pixels from the left edge.",
-        "minimum": 0
+        "minimum": 0,
+        "description": "Horizontal position in screenshot pixels, from the left edge."
       },
       "y": {
         "type": "integer",
-        "description": "Vertical position in pixels from the top edge.",
-        "minimum": 0
+        "minimum": 0,
+        "description": "Vertical position in screenshot pixels, from the top edge."
       },
       "button": {
         "type": "string",
-        "description": "Mouse button.",
         "enum": [
           "left",
           "right",
           "middle"
         ],
-        "default": "left"
+        "description": "The button to click; left by default."
       },
       "double": {
         "type": "boolean",
-        "description": "Double-click.",
-        "default": false
+        "description": "Click twice, as a double-click."
+      },
+      "screenshot_after": {
+        "type": "boolean",
+        "description": "Also return the screen after this call, as JPEG unless format says otherwise."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "description": "Format of the screenshot_after image."
+      },
+      "scale_to": {
+        "type": "string",
+        "enum": [
+          "xga",
+          "wxga"
+        ],
+        "description": "The screenshot's scale_to, if it had one."
+      },
+      "max_long_edge": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 8192,
+        "description": "The screenshot's max_long_edge, if it had one."
       }
     },
     "required": [
@@ -276,7 +349,34 @@
     "properties": {
       "text": {
         "type": "string",
-        "description": "Text to type."
+        "maxLength": 4096,
+        "description": "The text to type."
+      },
+      "screenshot_after": {
+        "type": "boolean",
+        "description": "Also return the screen after this call, as JPEG unless format says otherwise."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "description": "Format of the screenshot_after image."
+      },
+      "scale_to": {
+        "type": "string",
+        "enum": [
+          "xga",
+          "wxga"
+        ],
+        "description": "Size of the screenshot_after image; only with screenshot_after."
+      },
+      "max_long_edge": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 8192,
+        "description": "Longest edge of the screenshot_after image; only with screenshot_after."
       }
     },
     "required": [
@@ -289,12 +389,65 @@
     "properties": {
       "key": {
         "type": "string",
-        "description": "Key name or combination joined with +."
+        "minLength": 1,
+        "maxLength": 64,
+        "description": "A key or combination joined with +, such as enter or ctrl+a."
+      },
+      "screenshot_after": {
+        "type": "boolean",
+        "description": "Also return the screen after this call, as JPEG unless format says otherwise."
+      },
+      "format": {
+        "type": "string",
+        "enum": [
+          "jpeg",
+          "png"
+        ],
+        "description": "Format of the screenshot_after image."
+      },
+      "scale_to": {
+        "type": "string",
+        "enum": [
+          "xga",
+          "wxga"
+        ],
+        "description": "Size of the screenshot_after image; only with screenshot_after."
+      },
+      "max_long_edge": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 8192,
+        "description": "Longest edge of the screenshot_after image; only with screenshot_after."
       }
     },
     "required": [
       "key"
     ],
+    "additionalProperties": false
+  },
+  "computer_cursor_position": {
+    "type": "object",
+    "properties": {
+      "scale_to": {
+        "type": "string",
+        "enum": [
+          "xga",
+          "wxga"
+        ],
+        "description": "The screenshot's scale_to, if it had one."
+      },
+      "max_long_edge": {
+        "type": "integer",
+        "minimum": 64,
+        "maximum": 8192,
+        "description": "The screenshot's max_long_edge, if it had one."
+      }
+    },
+    "additionalProperties": false
+  },
+  "computer_windows": {
+    "type": "object",
+    "properties": {},
     "additionalProperties": false
   }
 }

@@ -1,4 +1,5 @@
 import { decodeBase64 } from "./base64.js";
+import { SandboxBrowser } from "./browser.js";
 import { SandboxCode } from "./code.js";
 import { SandboxComputer } from "./computer.js";
 import { type APIError, NeevError, errorFromSandboxBody, errorFromStatus } from "./errors.js";
@@ -206,6 +207,8 @@ export class SandboxConnection {
   readonly pty: SandboxPty;
   // Desktop computer use, in sandboxes created with a desktop.
   readonly computer: SandboxComputer;
+  // DevTools access to a browser running in the sandbox.
+  readonly browser: SandboxBrowser;
 
   constructor(opts: SandboxConnectionOptions) {
     this.base = opts.connectUrl.replace(/\/+$/, "");
@@ -217,6 +220,13 @@ export class SandboxConnection {
     this.code = new SandboxCode(this);
     this.pty = new SandboxPty(this);
     this.computer = new SandboxComputer(this);
+    this.browser = new SandboxBrowser(this);
+  }
+
+  // Returns the URL of a runtime route and the auth headers to send to it, for clients
+  // that open their own connection.
+  endpoint(path: string): { url: string; headers: Record<string, string> } {
+    return { url: `${this.base}${path}`, headers: { authorization: `Bearer ${this.apiKey}` } };
   }
 
   // Opens a WebSocket to the sandbox's PTY endpoint, applying the bearer auth header. Uses
@@ -833,7 +843,7 @@ function toFileEntry(entry: RawEntry): FileEntry {
 }
 
 // Builds a typed APIError from a sandbox error response.
-async function sandboxError(response: Response): Promise<APIError> {
+export async function sandboxError(response: Response): Promise<APIError> {
   const requestId = response.headers.get("x-request-id") ?? undefined;
   return errorFromSandboxBody(response.status, await response.text(), requestId);
 }

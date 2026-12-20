@@ -11,7 +11,16 @@ import { describe, expect, it } from "vitest";
 import { PARAMETERS } from "../../src/agent-tools.js";
 import { toOpenAIAgents } from "../../src/agent-tools/openai-agents.js";
 import { AuthenticationError } from "../../src/errors.js";
-import { ALL, SCREENSHOT_TEXT, fakeComputerTools, fakeTools } from "./sandbox.js";
+import {
+  ALL,
+  IMAGE_TEXT,
+  SCREENSHOT_STEP,
+  SCREENSHOT_TEXT,
+  TOKEN,
+  UNCHANGED_TEXT,
+  fakeComputerTools,
+  fakeTools,
+} from "./sandbox.js";
 
 setTracingDisabled(true);
 
@@ -87,7 +96,31 @@ describe("toOpenAIAgents", () => {
       { type: "image", image: { data: "AQL/", mediaType: "image/jpeg" } },
       { type: "text", text: SCREENSHOT_TEXT },
     ]);
-    expect(calls).toEqual([["screenshot", { format: "jpeg", quality: 80 }]]);
+    expect(calls).toEqual([["batch", [SCREENSHOT_STEP]]]);
+  });
+
+  it.each([
+    [
+      "an unchanged screen as text alone",
+      "computer_screenshot",
+      { if_changed_since: TOKEN },
+      UNCHANGED_TEXT,
+    ],
+    ["a result without an image as JSON", "computer_key", { key: "enter" }, '{"ok":true}'],
+  ])("returns %s", async (_name, tool, args, want) => {
+    const { tools } = await fakeComputerTools();
+    expect(await invoke(toOpenAIAgents(tools), tool, JSON.stringify(args))).toBe(want);
+  });
+
+  it("returns a screenshot_after as an image before the result", async () => {
+    const { tools } = await fakeComputerTools();
+    expect(
+      await invoke(toOpenAIAgents(tools), "computer_key", '{"key": "a", "screenshot_after": true}'),
+    ).toEqual([
+      { type: "image", image: { data: "AQL/", mediaType: "image/jpeg" } },
+      { type: "text", text: IMAGE_TEXT },
+      { type: "text", text: '{"ok":true}' },
+    ]);
   });
 
   it("hands the screenshot to the model as an input image", async () => {

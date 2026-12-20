@@ -12,6 +12,7 @@ that takes a sandbox id also accepts its name.
 | [Files](#files) | `sandbox.files` | [`files.ts`](../examples/files.ts) |
 | [Code interpreter](#code-interpreter) | `sandbox.code` | [`code-interpreter.ts`](../examples/code-interpreter.ts) |
 | [Computer use](#computer-use) | `sandbox.computer` | [`computer-use.ts`](../examples/computer-use.ts) |
+| [Browser DevTools](#browser-devtools) | `sandbox.browser` | [`browser-devtools.ts`](../examples/browser-devtools.ts) |
 | [Terminals and SSH](#terminals-and-ssh) | `sandbox.pty`, `sandbox.ssh()` | [`pty.ts`](../examples/pty.ts) |
 | [Preview URLs](#preview-urls) | `sandbox.getUrl`, `sandbox.exposePort` | [`preview-url.ts`](../examples/preview-url.ts) |
 | [Network egress](#network-egress) | `allowInternet`, `allowEgress`, `egress`, `egress_add` | [`update-resize-egress.ts`](../examples/update-resize-egress.ts) |
@@ -253,7 +254,85 @@ batch and comes back in `failedAt` and `error` rather than throwing; a malformed
 invalid step, more than 32 steps, or too much typed text) is refused up front with a 4xx
 and throws. On a sandbox without a desktop, every call throws `ComputerUseNotEnabledError`.
 
+### Scaled screenshots and change tokens
+
+A model that shrinks large images clicks in the wrong place on a full-size screenshot.
+Take the screenshot with `scaleTo` (`"xga"` or `"wxga"`) or `maxLongEdge`, and pass the
+same option to the pointer calls; a scale makes their coordinates scaled pixels. Pointer calls return
+`display_x` and `display_y` too.
+
+```ts
+const shot = await sandbox.computer.screenshot({ format: "jpeg", scaleTo: "xga" });
+await sandbox.computer.click(512, 40, { scaleTo: "xga" });
+
+const next = await sandbox.computer.screenshot({ ifChangedSince: shot.token });
+if (next.unchanged) console.log("nothing changed");
+else console.log("changed:", next.changedRegion); // { x, y, w, h } in display pixels
+```
+
+Each screenshot carries a `token`. With `ifChangedSince`, an unchanged screen returns
+`{ unchanged: true, token }` and no image; `changedRegionOnly: true` returns only the part
+that changed. `region: { x, y, w, h }` captures one rectangle. The result also has
+`displayWidth`, `displayHeight` and `scale`.
+
+`move`, `click`, `drag`, `scroll`, `type` and `key` take `screenshotAfter: true` (with
+`format`, `quality` and a scale) and return the screen after the call as `screenshot`,
+with base64 `data`. `position()` returns where the pointer is. `windows()` lists the
+windows with their title, position, size and focus; apps in the sandbox set the titles,
+so treat them as untrusted text.
+
+In `batch`, a `wait_stable` step waits until the screen stops changing, a `key` step with
+`hold: "down"` keeps a key held for the following steps (the batch releases it at the end),
+and only the last step may take `screenshot_after`.
+
 See [`computer-use.ts`](../examples/computer-use.ts) · [reference](./api-reference.md#computer-use)
+
+## Browser DevTools
+
+`sandbox.browser` connects a Chrome DevTools Protocol client, such as Playwright or
+Puppeteer, to a browser running in the sandbox. Start the browser first:
+
+- In the Playwright template, run `chromium`.
+- In your own image, start any Chromium-based browser with:
+  - `--remote-debugging-port=9222`
+  - its own `--user-data-dir`
+  - `--no-sandbox`
+
+Headless works too; the browser needs no desktop.
+
+```ts
+import { chromium } from "playwright";
+
+await sandbox.processes.start("chromium");
+const browser = await sandbox.browser.connectPlaywright(chromium);
+const page = browser.contexts()[0]?.pages()[0] ?? (await browser.newPage());
+await page.goto("https://example.com");
+```
+
+The browser takes a moment to start; until it listens, calls throw
+`BrowserNotRunningError`, so retry on it. `connectPlaywright` checks that the browser is
+running, then calls
+`chromium.connectOverCDP` with the sandbox's URL and auth header. Playwright is an
+optional peer dependency: pass its `chromium`, or install `playwright` and omit it.
+For another client, `cdpUrl()` returns `{ url, headers }`; pass the `https` URL as it is,
+since the client reads the WebSocket address from it. `version()` returns the browser's
+DevTools version.
+
+### Bring your own image
+
+Any image with a Chromium-based browser works, such as Chrome or Chromium. Start it with
+DevTools on port 9222, its own profile directory and no browser sandbox. Headless works, so
+the sandbox needs no desktop:
+
+```sh
+chrome --headless=new --remote-debugging-port=9222 \
+  --user-data-dir=/tmp/devtools-profile --no-sandbox
+```
+
+Replace `chrome` with your browser's command. From the SDK, start it with
+`sandbox.processes.start(...)` and connect as above.
+
+See [`browser-devtools.ts`](../examples/browser-devtools.ts) · [reference](./api-reference.md#browser-devtools)
 
 ## Terminals and SSH
 
