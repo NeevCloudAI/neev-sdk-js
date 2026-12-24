@@ -37,6 +37,7 @@ try {
 | `PermissionDeniedError` | 403 | Not allowed on this organization, project or resource |
 | `NotFoundError` | 404 | No such resource |
 | `ConflictError` | 409 | Conflicts with the current state, such as a name in use or a paused agent |
+| `GoneError` | 410 | The resource has ended and can no longer be used, such as a finished handoff |
 | `PreconditionFailedError` | 412 | A precondition failed |
 | `ComputerUseNotEnabledError` | | A `sandbox.computer` call on a sandbox created without a desktop. A `NeevError`; `cause` holds the 412, when there was one |
 | `BrowserNotRunningError` | | A `sandbox.browser` call with no browser listening for DevTools in the sandbox; see [Browser DevTools](./sandboxes.md#browser-devtools). A `NeevError`; `cause` holds the 412 |
@@ -65,7 +66,9 @@ reworded at any time.
 
 Codes from the API include `unauthorized`, `forbidden`, `not_found`, `validation_error`,
 `bad_request`, `conflict`, `too_early`, `service_unavailable`, `internal_server_error`,
-`sandbox_quota_exceeded` and `agent_quota_exceeded`; the `ErrorCode` type lists them all.
+`sandbox_quota_exceeded`, `agent_quota_exceeded`, `precondition_failed`,
+`handoff_active` (the sandbox already has a handoff), `gone` and `not_supported` (a 400 for an
+operation this sandbox can't do); the `ErrorCode` type lists them all.
 
 Errors from inside a sandbox (files, `exec`, processes) carry the sandbox's reason in
 `code`, such as `not_found`, `invalid_argument`, `permission_denied`,

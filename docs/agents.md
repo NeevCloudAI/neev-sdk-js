@@ -108,10 +108,10 @@ Anyone with the URL can open it without signing in. See
 
 See [`agent-ports-audit.ts`](../examples/agent-ports-audit.ts) · [reference](./api-reference.md#agent-handle)
 
-## Snapshots and fork
+## Snapshots, fork and restore
 
-Snapshot an agent before a risky change, roll it back in place, or fork it into a new
-agent.
+Snapshot an agent before a risky change, roll it back in place, fork it into a new
+agent, or restore a snapshot into a new agent.
 
 ```ts
 const snap = await agent.snapshot({ name: "before-refactor", waitUntilReady: true });
@@ -121,11 +121,17 @@ await agent.rollback(snap.id); // back to the snapshot, in place; same id and na
 
 const copy = await agent.fork("coder-copy"); // a new agent from the current state
 await copy.waitUntilReady();
+
+const restored = await agent.restore(snap.id, "coder-restored"); // a new agent from the snapshot
+await restored.waitUntilReady();
 ```
 
+`restore` makes a new agent from one of this agent's Ready snapshots, with the snapshot's
+files and memory; this agent is not changed.
+
 `fork` returns a new `Agent` with the source's template and configuration; the source
-keeps running. The resource methods `neev.agents.createSnapshot`, `listSnapshots` and
-`fork` do the same by id or name. Forking a paused agent fails with `ConflictError`, and one
+keeps running. The resource methods `neev.agents.createSnapshot`, `listSnapshots`, `fork`
+and `restore` do the same by id or name. Forking a paused agent fails with `ConflictError`, and one
 that is still provisioning with `TooEarlyError`; snapshotting an agent whose sandbox isn't
 running fails with `BadRequestError`.
 

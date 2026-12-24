@@ -149,6 +149,8 @@ export class PermissionDeniedError extends APIError {}
 export class NotFoundError extends APIError {}
 // 409 — the resource already exists or conflicts with current state.
 export class ConflictError extends APIError {}
+// 410 — the resource has ended and can no longer be used (e.g. a finished handoff).
+export class GoneError extends APIError {}
 // 412 — a precondition failed (e.g. unsupported protocol version).
 export class PreconditionFailedError extends APIError {}
 // 425 — not ready yet (e.g. an agent still provisioning); retry later.
@@ -194,6 +196,8 @@ export function errorFromStatus(
       return new NotFoundError(status, body, requestId);
     case 409:
       return new ConflictError(status, body, requestId);
+    case 410:
+      return new GoneError(status, body, requestId);
     case 412:
       return new PreconditionFailedError(status, body, requestId);
     case 425:

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { BadRequestError, Neev, NeevError, NotFoundError, Sandbox } from "../src/index.js";
+import {
+  APIConnectionError,
+  BadRequestError,
+  Neev,
+  NeevError,
+  NotFoundError,
+  Sandbox,
+} from "../src/index.js";
 import type { AuditParams } from "../src/index.js";
 import { auditEvent, json, mockFetch, sandboxData, snapshotData } from "./helpers.js";
 
@@ -1024,5 +1031,101 @@ describe("audit trail", () => {
     await neev.sandboxes.audit("sb-1", params);
     const url = new URL(calls[0]?.url ?? "");
     expect(Object.fromEntries(url.searchParams)).toEqual(expected);
+  });
+});
+
+describe("desktop handoffs", () => {
+  const handoff = (fields: Record<string, unknown> = {}) => ({
+    id: "h-1",
+    status: "active",
+    message: "Log in, then press Done",
+    expires_at: "2026-12-24T12:30:00Z",
+    created_at: "2026-12-24T12:00:00Z",
+    released: false,
+    ...fields,
+  });
+  const path = "/sandboxes/sb-1/handoffs";
+
+  it("creates a handoff with its link, reads, cancels it and waits on the handle", async () => {
+    const { neev, calls } = client([
+      json(201, handoff({ url: "https://handoff.example/h/abc" })),
+      json(200, handoff()),
+      json(200, handoff({ status: "cancelled", released: true, ended_at: "2026-12-24T12:05:00Z" })),
+      json(200, sandboxData({ id: "sb-1" })),
+      json(201, handoff({ url: "https://handoff.example/h/def" })),
+      json(200, handoff({ status: "done", released: true })),
+    ]);
+    const created = await neev.sandboxes.createHandoff("sb-1", {
+      message: "Log in, then press Done",
+      timeoutSeconds: 600,
+    });
+    expect(created.url).toBe("https://handoff.example/h/abc");
+    expect((await neev.sandboxes.getHandoff("sb-1", "h-1")).status).toBe("active");
+    expect((await neev.sandboxes.cancelHandoff("sb-1", "h-1")).released).toBe(true);
+
+    const sb = await neev.sandboxes.get("sb-1");
+    expect((await sb.handoff({ message: "again" })).url).toBe("https://handoff.example/h/def");
+    expect((await sb.waitForHandoff("h-1")).status).toBe("done");
+
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.url).toMatch(new RegExp(`${path}$`));
+    expect(calls[0]?.body).toEqual({ message: "Log in, then press Done", timeout_seconds: 600 });
+    expect(calls[1]?.url).toMatch(new RegExp(`${path}/h-1$`));
+    expect(calls[2]?.method).toBe("POST");
+    expect(calls[2]?.url).toMatch(new RegExp(`${path}/h-1/cancel$`));
+    expect(calls[4]?.body).toEqual({ message: "again" });
+    expect(new URL(calls[5]?.url ?? "").searchParams.get("timeout_seconds")).toBe("20");
+  });
+
+  it("waits across calls until the desktop is released", async () => {
+    const { neev, calls } = client([
+      json(200, handoff()),
+      json(200, handoff()),
+      json(200, handoff({ status: "done", released: true })),
+    ]);
+    const h = await neev.sandboxes.waitForHandoff("sb-1", "h-1");
+    expect(h.released).toBe(true);
+    expect(calls).toHaveLength(3);
+    for (const c of calls) {
+      expect(c.url).toMatch(/\/handoffs\/h-1\/wait\?timeout_seconds=20$/);
+    }
+  });
+
+  it("returns the handoff still active once timeoutMs passes, asking the server for no longer", async () => {
+    const { neev, calls } = client([json(200, handoff())]);
+    const h = await neev.sandboxes.waitForHandoff("sb-1", "h-1", { timeoutMs: 0 });
+    expect(h.released).toBe(false);
+    expect(new URL(calls[0]?.url ?? "").searchParams.get("timeout_seconds")).toBe("1");
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])(
+    "refuses timeoutMs %s before calling",
+    async (timeoutMs) => {
+      const { neev, calls } = client([]);
+      await expect(neev.sandboxes.waitForHandoff("sb-1", "h-1", { timeoutMs })).rejects.toThrow(
+        NeevError,
+      );
+      expect(calls).toHaveLength(0);
+    },
+  );
+
+  it("stops waiting when the caller's signal aborts", async () => {
+    const { neev, calls } = client([json(200, handoff()), json(200, handoff())]);
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      neev.sandboxes.waitForHandoff("sb-1", "h-1", { signal: controller.signal }),
+    ).rejects.toBeInstanceOf(APIConnectionError);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("surfaces a second handoff as a 409 handoff_active", async () => {
+    const { neev } = client([
+      json(409, { code: "handoff_active", message: "a person has the desktop" }),
+    ]);
+    await expect(neev.sandboxes.createHandoff("sb-1", { message: "x" })).rejects.toMatchObject({
+      status: 409,
+      code: "handoff_active",
+    });
   });
 });

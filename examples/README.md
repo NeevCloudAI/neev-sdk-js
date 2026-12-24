@@ -59,6 +59,7 @@ No model needed: these use only the SDK.
 | [`processes.ts`](./processes.ts) | `sandbox.processes` — start a detached process, follow/poll its output, list, kill, wait | `npx tsx examples/processes.ts` |
 | [`code-interpreter.ts`](./code-interpreter.ts) | `sandbox.code` — run Python with state kept between runs, catch an exception, use a second context | `npx tsx examples/code-interpreter.ts` |
 | [`computer-use.ts`](./computer-use.ts) | `sandbox.computer` — a desktop sandbox: start Chromium, type into it, save a screenshot to `computer-use.png`, list windows, check a screenshot token | `npx tsx examples/computer-use.ts` |
+| [`desktop-handoff.ts`](./desktop-handoff.ts) | `sandbox.handoff` — hand the desktop to a person, wait for Done, take it back if they don't answer | `npx tsx examples/desktop-handoff.ts` |
 | [`browser-devtools.ts`](./browser-devtools.ts) | `sandbox.browser` — start `chromium` in a Playwright-template sandbox and drive it with Playwright over DevTools (needs `npm install playwright`) | `npx tsx examples/browser-devtools.ts` |
 | [`process-pool.ts`](./process-pool.ts) | Manage several detached processes: start a pool, `list()`/`status()`, then `killAll()` | `npx tsx examples/process-pool.ts` |
 | [`pty.ts`](./pty.ts) | `sandbox.pty` — interactive terminal over a WebSocket (needs `pnpm add -D ws @types/ws`) | `npx tsx examples/pty.ts` |

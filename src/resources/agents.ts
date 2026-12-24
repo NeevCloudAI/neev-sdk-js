@@ -33,6 +33,8 @@ const PORT = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}
 const AUDIT = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/audit";
 const SNAPSHOTS = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots";
 const FORK = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/fork";
+const RESTORE =
+  "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots/{snapshot_id}/restore";
 
 // The fields an in-place agent update can carry; at least one must be set.
 const AGENT_UPDATE_FIELDS = [
@@ -215,6 +217,20 @@ export class Agents {
     const { orgId, projectId } = this.ctx.resolveScope(scope);
     const res = await this.api.POST(FORK, {
       params: { path: { org_id: orgId, project_id: projectId, agent_id: id } },
+      body: { name },
+    });
+    return new Agent(this, unwrap<AgentData>(res), scope);
+  }
+
+  // Restores one of an agent's Ready snapshots into a new agent, with the snapshot's
+  // files and memory and the source's template and configuration. Returns a handle to
+  // the new agent, which is Provisioning until ready. The source is not changed.
+  async restore(id: string, snapshotId: string, name: string, scope?: Scope): Promise<Agent> {
+    const { orgId, projectId } = this.ctx.resolveScope(scope);
+    const res = await this.api.POST(RESTORE, {
+      params: {
+        path: { org_id: orgId, project_id: projectId, agent_id: id, snapshot_id: snapshotId },
+      },
       body: { name },
     });
     return new Agent(this, unwrap<AgentData>(res), scope);

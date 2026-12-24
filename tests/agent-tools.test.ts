@@ -43,6 +43,7 @@ import type {
   ProcessStatus,
   ProcessStatusOptions,
 } from "../src/processes.js";
+import type { HandoffParams, HandoffWaitOptions } from "../src/resources/sandboxes.js";
 import type { Sandbox } from "../src/sandbox.js";
 import { errorText, shortError } from "../src/tool-text.js";
 import { json, mockFetch, sandboxData, snapshotData } from "./helpers.js";
@@ -78,6 +79,14 @@ const SHOT_TEXT =
 const TOKEN_NOTE = " Token: AAAAAAAAAAAAAAAA; pass it as if_changed_since next time.";
 const NO_CLICK =
   "Do not click on its pixels: take a full computer_screenshot to find where to click.";
+const HANDOFF = {
+  id: "h-1",
+  status: "active" as const,
+  message: "Log in, then press Done",
+  expires_at: "2026-12-24T12:30:00Z",
+  created_at: "2026-12-24T12:00:00Z",
+  released: false,
+};
 const WINDOWS = {
   windows: [
     {
@@ -253,6 +262,21 @@ function fakeSandbox({
         return WINDOWS;
       },
     },
+    async handoff(params: HandoffParams) {
+      state.calls.push(["handoff", params]);
+      if (state.fail) throw state.fail;
+      return { ...HANDOFF, url: "https://handoff.example/h/abc" };
+    },
+    async waitForHandoff(id: string, options: HandoffWaitOptions) {
+      state.calls.push(["waitForHandoff", id, options]);
+      if (state.fail) throw state.fail;
+      return { ...HANDOFF, id, status: "done", released: true };
+    },
+    async cancelHandoff(id: string) {
+      state.calls.push(["cancelHandoff", id]);
+      if (state.fail) throw state.fail;
+      return { ...HANDOFF, id, status: "cancelled", released: false };
+    },
   };
   return { state, workspace, sandbox: sandbox as unknown as Sandbox };
 }
@@ -275,8 +299,11 @@ describe("agent-tools", () => {
         "computer_click",
         "computer_cursor_position",
         "computer_key",
+        "computer_request_handoff",
         "computer_screenshot",
+        "computer_take_back_control",
         "computer_type",
+        "computer_wait_for_control",
         "computer_windows",
         "delete_path",
         "expose_port",
@@ -921,11 +948,14 @@ describe("agent-tools", () => {
       computer_key: { key: "enter" },
       computer_cursor_position: {},
       computer_windows: {},
+      computer_request_handoff: { message: "Log in, then press Done" },
+      computer_wait_for_control: { handoff_id: "h-1" },
+      computer_take_back_control: { handoff_id: "h-1" },
     };
 
     it("runs every enabled tool by its contract name", async () => {
       const tools = await SandboxTools.create(fakeSandbox().sandbox, all);
-      expect(tools.names()).toHaveLength(19);
+      expect(tools.names()).toHaveLength(22);
       for (const name of tools.names()) {
         const result = await tools.call(name, valid[name]);
         expect(result, name).not.toHaveProperty("error");
@@ -1096,6 +1126,9 @@ describe("agent-tools", () => {
       "computer_key",
       "computer_cursor_position",
       "computer_windows",
+      "computer_request_handoff",
+      "computer_wait_for_control",
+      "computer_take_back_control",
     ];
     const valid: Record<string, Record<string, unknown>> = {
       computer_screenshot: {},
@@ -1104,6 +1137,9 @@ describe("agent-tools", () => {
       computer_key: { key: "enter" },
       computer_cursor_position: {},
       computer_windows: {},
+      computer_request_handoff: { message: "Log in, then press Done" },
+      computer_wait_for_control: { handoff_id: "h-1" },
+      computer_take_back_control: { handoff_id: "h-1" },
     };
     const NOT_ENABLED =
       "computer use is not enabled on this sandbox; create it with desktop: { enabled: true } (at least 2 GB)";
@@ -1124,10 +1160,58 @@ describe("agent-tools", () => {
       ],
     ];
 
+    it("hands the desktop to a person, waits for it and takes it back", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      expect(
+        await tools.call("computer_request_handoff", {
+          message: "Log in, then press Done",
+          timeout_seconds: "600",
+        }),
+      ).toEqual({
+        handoff_id: "h-1",
+        status: "active",
+        released: false,
+        url: "https://handoff.example/h/abc",
+        expires_at: HANDOFF.expires_at,
+      });
+      expect(await tools.call("computer_wait_for_control", { handoff_id: "h-1" })).toEqual({
+        handoff_id: "h-1",
+        status: "done",
+        released: true,
+      });
+      await tools.call("computer_wait_for_control", { handoff_id: "h-1", timeout_seconds: 99 });
+      expect(await tools.call("computer_take_back_control", { handoff_id: "h-1" })).toEqual({
+        handoff_id: "h-1",
+        status: "cancelled",
+        released: false,
+      });
+      expect(state.calls.slice(1)).toEqual([
+        ["handoff", { message: "Log in, then press Done", timeoutSeconds: 600 }],
+        ["waitForHandoff", "h-1", { timeoutMs: 20_000 }],
+        ["waitForHandoff", "h-1", { timeoutMs: 25_000 }],
+        ["cancelHandoff", "h-1"],
+      ]);
+    });
+
+    it("answers a second handoff with an error the model can act on", async () => {
+      const { state, sandbox } = fakeSandbox();
+      const tools = await SandboxTools.create(sandbox);
+      state.fail = new ConflictError(
+        409,
+        { code: "handoff_active", message: "a person has the desktop (handoff h-1)" },
+        undefined,
+      );
+      expect(await tools.call("computer_request_handoff", { message: "again" })).toEqual({
+        error: "HTTP 409 handoff_active: a person has the desktop (handoff h-1)",
+      });
+      expect(await tools.call("computer_wait_for_control", {})).toHaveProperty("error");
+    });
+
     it("adds the computer tools last when the sandbox has a desktop", async () => {
       const { state, sandbox } = fakeSandbox();
       const tools = await SandboxTools.create(sandbox, { allowProcesses: true });
-      expect(tools.names().slice(-6)).toEqual(computer);
+      expect(tools.names().slice(-9)).toEqual(computer);
       expect(tools.specs().map((s) => s.name)).toEqual(tools.names());
       expect(state.calls).toEqual([["computer.isEnabled"]]);
     });

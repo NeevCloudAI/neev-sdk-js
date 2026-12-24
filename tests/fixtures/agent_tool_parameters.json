@@ -449,5 +449,58 @@
     "type": "object",
     "properties": {},
     "additionalProperties": false
+  },
+  "computer_request_handoff": {
+    "type": "object",
+    "properties": {
+      "message": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500,
+        "description": "What the person should do, shown to them as plain text, e.g. \"Log in to Acme and solve the CAPTCHA, then press Done\". Never put a password or secret here."
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "minimum": 60,
+        "maximum": 86400,
+        "description": "How long the link works, in seconds; default 1800. Control comes back to you when it expires."
+      }
+    },
+    "required": [
+      "message"
+    ],
+    "additionalProperties": false
+  },
+  "computer_wait_for_control": {
+    "type": "object",
+    "properties": {
+      "handoff_id": {
+        "type": "string",
+        "description": "The handoff_id computer_request_handoff returned, or the one a refused desktop call named."
+      },
+      "timeout_seconds": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 25,
+        "description": "How long to wait in this call, in seconds; default 20. Call again while released is false."
+      }
+    },
+    "required": [
+      "handoff_id"
+    ],
+    "additionalProperties": false
+  },
+  "computer_take_back_control": {
+    "type": "object",
+    "properties": {
+      "handoff_id": {
+        "type": "string",
+        "description": "The handoff_id computer_request_handoff returned, or the one a refused desktop call named."
+      }
+    },
+    "required": [
+      "handoff_id"
+    ],
+    "additionalProperties": false
   }
 }

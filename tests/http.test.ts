@@ -1,10 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
+import { errorFromStatus } from "../src/errors.js";
 import { type FetchLike, RawClient, createDispatch } from "../src/http.js";
 import {
   APIConnectionError,
+  APIError,
   APITimeoutError,
   BadRequestError,
   ConflictError,
+  GoneError,
   InternalServerError,
   type NeevError,
   NotFoundError,
@@ -303,5 +306,14 @@ describe("RawClient (spec-less escape hatch)", () => {
     expect(calls[0]?.url).toContain("page=2");
     expect(calls[0]?.url).not.toContain("limit");
     expect(calls[0]?.url).not.toContain("cursor");
+  });
+});
+
+describe("errorFromStatus", () => {
+  it("maps 410 to GoneError", () => {
+    const err = errorFromStatus(410, { code: "gone", message: "the handoff ended" }, "req-1");
+    expect(err).toBeInstanceOf(GoneError);
+    expect(err).toBeInstanceOf(APIError);
+    expect(err.code).toBe("gone");
   });
 });

@@ -143,6 +143,12 @@ export type SnapshotStatus = components["schemas"]["SnapshotStatus"];
 // Why a snapshot was taken: "manual" or "memory_pressure".
 export type SnapshotTrigger = components["schemas"]["SnapshotTrigger"];
 
+// A handoff of a sandbox's desktop to a person; `url` is set only on the one createHandoff returns.
+export type HandoffData = components["schemas"]["SandboxHandoff"];
+
+// "active" while the person has control; "done", "cancelled" or "expired" once it ended.
+export type HandoffStatus = components["schemas"]["SandboxHandoffStatus"];
+
 // Caller-facing options for `sandbox.snapshot` / `sandboxes.createSnapshot`.
 // `snapshot_type` "filesystem" captures /workspace only, without process memory,
 // so it can be restored onto any sandbox image; "full" (the server default)
