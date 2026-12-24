@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.11.0
+
+### Breaking changes
+
+For typed callers of computer use:
+
+- `screenshot()` called with a value typed `ScreenshotOptions` returns `Screenshot | ScreenshotUnchanged`; narrow on `unchanged`. A literal without `ifChangedSince` still returns `Screenshot`, which gains `unchanged: false`.
+- `type()` and `key()` return `{ screenshot? }` instead of nothing.
+- `ComputerScreenshotToolResult.width` and `height` are the image's size, and it gains `text`.
+
+### Added
+
+- Computer use: `sandbox.computer` sees and drives the desktop of a sandbox created with `desktop: { enabled: true }`: `status()`, `screenshot()`, `move`, `click`, `drag`, `scroll`, `type`, `key`, `position()`, `windows()` and `batch(steps)` for up to 32 steps. On a sandbox without a desktop every call throws `ComputerUseNotEnabledError`; `sandbox.computer.isEnabled()` asks without throwing.
+- Screenshots take `scaleTo`, `maxLongEdge`, `region`, `ifChangedSince` and `changedRegionOnly`, and return `token`, `scale`, `displayWidth`, `displayHeight` and `changedRegion`. Pointer calls take `coordinateSpace` and a scale, and pointer calls, `type` and `key` take `screenshotAfter`. Batch steps gain `wait_stable`, `hold` on `key` steps, and screenshot `region`, `if_changed_since` and `changed_region_only`.
+- Desktop handoff: `sandbox.handoff({ message, timeoutSeconds? })` hands the desktop to a person and returns the `url` to send them; `waitForHandoff(id)` resolves once the desktop is released, `cancelHandoff(id)` takes it back and `getHandoff(id)` reads one. The same calls are on `neev.sandboxes` by id.
+- Browser DevTools: `sandbox.browser.cdpUrl()`, `version()` and `connectPlaywright(chromium?)` for a browser running in the sandbox, over `wss://…/v1/browser/cdp`; `BrowserNotRunningError` when there is none. `connectPlaywright` waits up to `startTimeout` for a browser that is still starting. `playwright` is an optional peer dependency.
+- Agent tools: on a sandbox with a desktop, `await SandboxTools.create(sandbox)` adds `computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_cursor_position`, `computer_windows`, `computer_request_handoff`, `computer_wait_for_control` and `computer_take_back_control`, matching the sandbox MCP server. The adapters send screenshots as images, and `toolContent(result)` returns the blocks they send.
+- Agents: `agent.restore(snapshotId, name)` and `neev.agents.restore(id, snapshotId, name)` make a new agent from one of an agent's Ready snapshots.
+- `desktop` on `sandboxes.create` and the `SandboxDesktop`, `HandoffData` and `HandoffStatus` types.
+- Errors: HTTP 410 throws `GoneError`, and `ErrorCode` includes `precondition_failed`, `handoff_active`, `gone` and `not_supported`.
+- Examples: `computer-use.ts`, `desktop-handoff.ts`, `browser-devtools.ts` and `filesystem-snapshot.ts`.
+
+### Changed
+
+- The docs are organized by product.
+
 ## 0.9.0
 
 ### Breaking changes
