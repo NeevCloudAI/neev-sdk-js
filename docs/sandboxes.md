@@ -287,6 +287,36 @@ and only the last step may take `screenshot_after`.
 
 See [`computer-use.ts`](../examples/computer-use.ts) · [reference](./api-reference.md#computer-use)
 
+### Hand the desktop to a person
+
+When an agent hits a step it can't do, such as a login, a CAPTCHA or an approval, hand
+the desktop to a person. `sandbox.handoff` returns a link; whoever opens it sees the
+desktop live, uses it, and presses Done. They need no account, so send the link privately
+and never put a secret in `message`.
+
+```ts
+const handoff = await sandbox.handoff({
+  message: "Log in to Acme and solve the CAPTCHA, then press Done",
+  timeoutSeconds: 1800, // 60 to 86400; default 1800
+});
+console.log("send this link:", handoff.url); // returned only here
+
+const done = await sandbox.waitForHandoff(handoff.id); // resolves once released is true
+console.log(done.status); // "done", "expired" or "cancelled"
+```
+
+| Behaviour | Details |
+| --- | --- |
+| While a person has control | `sandbox.computer` calls fail with `ConflictError` (409) |
+| One at a time | A second handoff fails with a 409 `handoff_active` |
+| Ends | When the person presses Done, the link expires, or you call `cancelHandoff` |
+| A paused sandbox | Resumes when the link is opened |
+
+`waitForHandoff` waits until the handoff ends, which it does by `expires_at` at the latest;
+pass `timeoutMs` to return sooner with `released` still `false`. `cancelHandoff(id)` takes
+the desktop back and stops the link working; if it returns `released: false`, wait before
+using the desktop. `getHandoff(id)` reads a handoff without its link.
+
 ## Browser DevTools
 
 `sandbox.browser` connects a Chrome DevTools Protocol client to a browser running in the

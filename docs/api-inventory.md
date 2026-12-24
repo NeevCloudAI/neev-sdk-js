@@ -726,6 +726,17 @@ console.log(tmpl.description);
 
 ---
 
+### `client.sandboxes.createHandoff(id, params, scope?)` / `getHandoff(id, handoffId, scope?)` / `waitForHandoff(id, handoffId, options?, scope?)` / `cancelHandoff(id, handoffId, scope?)`
+
+```ts
+createHandoff(id: string, params: HandoffParams, scope?: Scope): Promise<HandoffData>
+getHandoff(id: string, handoffId: string, scope?: Scope): Promise<HandoffData>
+waitForHandoff(id: string, handoffId: string, options?: HandoffWaitOptions, scope?: Scope): Promise<HandoffData>
+cancelHandoff(id: string, handoffId: string, scope?: Scope): Promise<HandoffData>
+```
+
+Hands a sandbox's desktop to a person. `HandoffParams` is `{ message, timeoutSeconds? }`; `createHandoff` returns the handoff with its `url`, the only time the link is returned. `waitForHandoff` resolves once `released` is `true`, or with it still `false` once `timeoutMs` passes. `HandoffData` has `id`, `status` (`active`, `done`, `cancelled` or `expired`), `message`, `expires_at`, `created_at`, `ended_at` and `released`. A second handoff raises `ConflictError` with code `handoff_active`, and a computer call while a person has control raises `ConflictError`. On the handle: `sandbox.handoff(params)`, `getHandoff`, `waitForHandoff` and `cancelHandoff`.
+
 ## Agents resource
 
 Access via `client.agents` (an `Agents` instance). An agent is a managed workload that runs on its own 1:1 backing sandbox; the handle's `sandbox()` resolves that sandbox for runtime access (files/exec/PTY/SSH). Lifecycle mirrors the sandboxes resource.
@@ -816,6 +827,19 @@ await forked.waitUntilReady();
 ```
 
 A paused or still-provisioning agent raises `ConflictError` (409) or `TooEarlyError` (425).
+
+### `client.agents.restore(id, snapshotId, name, scope?)`
+
+```ts
+restore(id: string, snapshotId: string, name: string, scope?: Scope): Promise<Agent>
+```
+
+Creates a new agent from one of this agent's Ready snapshots, with the snapshot's files and memory and the source's template and configuration. Returns the new `Agent`, which is `Provisioning` until ready. The source agent is not changed. Also on the handle as `agent.restore(snapshotId, name)`.
+
+```ts
+const restored = await client.agents.restore(agent.id, snap.id, "web-restored");
+await restored.waitUntilReady();
+```
 
 ### `client.agents.exposePort(id, port, params?)` / `listPorts(id, scope?)` / `revokePort(id, port, scope?)` / `getPortUrl(id, port, options?, scope?)`
 

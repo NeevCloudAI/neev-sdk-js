@@ -572,6 +572,94 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Hand the desktop to a person
+         * @description Returns a link that lets anyone who opens it, account or not, drive the
+         *     sandbox's desktop until they press Done or the handoff ends. While a person
+         *     has control, mouse, keyboard, screenshot, pointer-position and window-list
+         *     calls are refused with `409`. Wait for the end with `waitSandboxHandoff`. A
+         *     paused sandbox resumes when the link is opened.
+         */
+        post: operations["createSandboxHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get a handoff
+         * @description Returns the handoff without its link.
+         */
+        get: operations["getSandboxHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/wait": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wait for a handoff to end
+         * @description Returns once the handoff has ended and the desktop takes input again, or when
+         *     `timeout_seconds` passes, with the handoff either way. Call it again while
+         *     `released` is `false`.
+         */
+        get: operations["waitSandboxHandoff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Take the desktop back
+         * @description Ends the handoff and returns control of the desktop; the link stops working.
+         *     A handoff that has already ended is returned unchanged. When `released` is
+         *     `false`, input is not accepted yet; wait with `waitSandboxHandoff`.
+         */
+        post: operations["cancelSandboxHandoff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots": {
         parameters: {
             query?: never;
@@ -768,6 +856,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots/{snapshot_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Restore an agent snapshot into a new agent
+         * @description Creates a new agent from one of this agent's Ready snapshots, with the
+         *     source's template and configuration and its own gateway token. The new
+         *     agent starts with the snapshot's files and memory; the source agent is
+         *     not changed. The new agent is Provisioning until it is ready to use;
+         *     poll it until its status is Ready. Returns the new agent.
+         */
+        post: operations["restoreAgentSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -790,7 +902,7 @@ export interface components {
              *     than on the message text, which may be reworded at any time.
              * @enum {string}
              */
-            code?: "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "unsupported_media_type" | "validation_error" | "bad_request" | "conflict" | "too_early" | "service_unavailable" | "internal_server_error" | "phone_verification_required" | "kyc_verification_required" | "kyc_verification_required_by_owner" | "sandbox_quota_exceeded" | "agent_quota_exceeded";
+            code?: "unauthorized" | "forbidden" | "not_found" | "method_not_allowed" | "unsupported_media_type" | "validation_error" | "bad_request" | "conflict" | "too_early" | "service_unavailable" | "internal_server_error" | "phone_verification_required" | "kyc_verification_required" | "kyc_verification_required_by_owner" | "sandbox_quota_exceeded" | "agent_quota_exceeded" | "precondition_failed" | "handoff_active" | "gone" | "not_supported";
             /** @description Optional scope indicating which limit was hit, e.g., `organization` or `project`. */
             scope?: string;
         };
@@ -961,6 +1073,65 @@ export interface components {
         SandboxDesktop: {
             /** @description Whether the sandbox has a desktop. */
             enabled: boolean;
+        };
+        CreateSandboxHandoffRequest: {
+            /** @description What the person should do, shown to them on the handoff page. */
+            message: string;
+            /**
+             * @description How long the link works, in seconds.
+             * @default 1800
+             */
+            timeout_seconds?: number;
+        };
+        /**
+         * @description `active` while the person has control; `done` when they finished, `cancelled`
+         *     when it was taken back, `expired` when it timed out.
+         * @enum {string}
+         */
+        SandboxHandoffStatus: "active" | "done" | "cancelled" | "expired";
+        SandboxHandoff: {
+            /**
+             * Format: uuid
+             * @description Handoff id.
+             */
+            id: string;
+            /**
+             * @description Link to send to the person. Returned only when the handoff is created; it
+             *     stops working when the handoff ends.
+             */
+            url?: string;
+            status: components["schemas"]["SandboxHandoffStatus"];
+            /** @description What the person was asked to do. */
+            message: string;
+            /**
+             * Format: date-time
+             * @description When control returns if the person has not finished.
+             */
+            expires_at: string;
+            /**
+             * Format: date-time
+             * @description When the handoff started.
+             */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description When the handoff ended; absent while it is active.
+             */
+            ended_at?: string;
+            /** @description `true` once the handoff has ended and the desktop takes input again. */
+            released: boolean;
+        };
+        /** @description Body for POST .../agents/{id}/snapshots/{snapshot_id}/restore. */
+        RestoreAgentSnapshotRequest: {
+            /**
+             * @description Name for the new agent. Must be unique within the project, and a
+             *     valid DNS name: lowercase alphanumeric characters or '-', starting
+             *     with a letter, ending with an alphanumeric, max 63 characters. It may
+             *     not be formatted as a UUID, because an agent can also be addressed by
+             *     name and such a name would be read as an id.
+             * @example my-agent-restored
+             */
+            name: string;
         };
         CreateSandboxRequest: {
             /**
@@ -1862,6 +2033,15 @@ export interface components {
                 "application/json": components["schemas"]["ErrorResponse"];
             };
         };
+        /** @description The resource is not in a state that allows this call. */
+        PreconditionFailed: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["ErrorResponse"];
+            };
+        };
     };
     parameters: {
         /** @description Organization identifier. */
@@ -1883,6 +2063,8 @@ export interface components {
         SandboxIDFilter: string;
         /** @description The agent's id, or its name. A name identifies a single agent because names are unique within a project. A name formatted as a UUID is read as an id, so agent names may not be formatted that way. */
         AgentID: string;
+        /** @description The handoff's id. */
+        HandoffID: string;
         /** @description Start of the window (RFC3339). Defaults to 24 hours before `to`. */
         AuditFrom: string;
         /** @description End of the window (RFC3339). Defaults to now. */
@@ -3023,6 +3205,148 @@ export interface operations {
             500: components["responses"]["InternalServerError"];
         };
     };
+    createSandboxHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization identifier. */
+                org_id: components["parameters"]["OrgID"];
+                /** @description Project identifier. */
+                project_id: components["parameters"]["ProjectID"];
+                /** @description The sandbox's id, or its name. A name identifies a single sandbox because names are unique within a project. A name formatted as a UUID is read as an id, so sandbox names may not be formatted that way. */
+                sandbox_id: components["parameters"]["SandboxID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSandboxHandoffRequest"];
+            };
+        };
+        responses: {
+            /** @description Handoff started; send `url` to the person. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxHandoff"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["PreconditionFailed"];
+            500: components["responses"]["InternalServerError"];
+            503: components["responses"]["ServiceUnavailable"];
+        };
+    };
+    getSandboxHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization identifier. */
+                org_id: components["parameters"]["OrgID"];
+                /** @description Project identifier. */
+                project_id: components["parameters"]["ProjectID"];
+                /** @description The sandbox's id, or its name. A name identifies a single sandbox because names are unique within a project. A name formatted as a UUID is read as an id, so sandbox names may not be formatted that way. */
+                sandbox_id: components["parameters"]["SandboxID"];
+                /** @description The handoff's id. */
+                handoff_id: components["parameters"]["HandoffID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxHandoff"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    waitSandboxHandoff: {
+        parameters: {
+            query?: {
+                /** @description Longest wait, in seconds. */
+                timeout_seconds?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Organization identifier. */
+                org_id: components["parameters"]["OrgID"];
+                /** @description Project identifier. */
+                project_id: components["parameters"]["ProjectID"];
+                /** @description The sandbox's id, or its name. A name identifies a single sandbox because names are unique within a project. A name formatted as a UUID is read as an id, so sandbox names may not be formatted that way. */
+                sandbox_id: components["parameters"]["SandboxID"];
+                /** @description The handoff's id. */
+                handoff_id: components["parameters"]["HandoffID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff, ended or still active. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxHandoff"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    cancelSandboxHandoff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization identifier. */
+                org_id: components["parameters"]["OrgID"];
+                /** @description Project identifier. */
+                project_id: components["parameters"]["ProjectID"];
+                /** @description The sandbox's id, or its name. A name identifies a single sandbox because names are unique within a project. A name formatted as a UUID is read as an id, so sandbox names may not be formatted that way. */
+                sandbox_id: components["parameters"]["SandboxID"];
+                /** @description The handoff's id. */
+                handoff_id: components["parameters"]["HandoffID"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The handoff after the call. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SandboxHandoff"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
     listAgentSnapshots: {
         parameters: {
             query?: {
@@ -3380,6 +3704,45 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            500: components["responses"]["InternalServerError"];
+        };
+    };
+    restoreAgentSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Organization identifier. */
+                org_id: components["parameters"]["OrgID"];
+                /** @description Project identifier. */
+                project_id: components["parameters"]["ProjectID"];
+                /** @description The agent's id, or its name. A name identifies a single agent because names are unique within a project. A name formatted as a UUID is read as an id, so agent names may not be formatted that way. */
+                agent_id: components["parameters"]["AgentID"];
+                /** @description Snapshot UUID. */
+                snapshot_id: components["parameters"]["SnapshotID"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RestoreAgentSnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description New agent restored from the snapshot. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Agent"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            409: components["responses"]["Conflict"];
             500: components["responses"]["InternalServerError"];
         };
     };

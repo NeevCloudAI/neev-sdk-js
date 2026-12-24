@@ -9,6 +9,8 @@ import type {
   AuditQuery,
   ExposePortOptions,
   GetPortUrlOptions,
+  HandoffParams,
+  HandoffWaitOptions,
   ListSnapshotsParams,
   MetricsQuery,
   Sandboxes,
@@ -21,6 +23,7 @@ import type { SshTunnel, SshTunnelOptions } from "./ssh.js";
 import type {
   AuditTrail,
   CreateSnapshotParams,
+  HandoffData,
   SandboxData,
   SandboxLabels,
   SandboxLastCrash,
@@ -438,6 +441,28 @@ export class Sandbox {
       this.connUrl = connectUrl;
     }
     return this.conn;
+  }
+
+  // Hands the desktop to a person and returns the handoff with the `url` to send them;
+  // it is returned only here. Wait for them with waitForHandoff.
+  async handoff(params: HandoffParams): Promise<HandoffData> {
+    return this.sandboxes.createHandoff(this.id, params, this.scope);
+  }
+
+  // Returns a handoff of this sandbox, without its link.
+  async getHandoff(handoffId: string): Promise<HandoffData> {
+    return this.sandboxes.getHandoff(this.id, handoffId, this.scope);
+  }
+
+  // Resolves once the person hands the desktop back (`released` true), or with `released`
+  // still false when timeoutMs passes first.
+  async waitForHandoff(handoffId: string, options: HandoffWaitOptions = {}): Promise<HandoffData> {
+    return this.sandboxes.waitForHandoff(this.id, handoffId, options, this.scope);
+  }
+
+  // Ends a handoff and takes the desktop back; the link stops working.
+  async cancelHandoff(handoffId: string): Promise<HandoffData> {
+    return this.sandboxes.cancelHandoff(this.id, handoffId, this.scope);
   }
 
   // Polls until the sandbox reaches the Ready phase and is addressable, then

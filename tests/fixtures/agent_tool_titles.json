@@ -17,5 +17,8 @@
   "computer_type": "Type text on the desktop",
   "computer_key": "Press a key on the desktop",
   "computer_cursor_position": "Get the pointer position",
-  "computer_windows": "List the windows"
+  "computer_windows": "List the windows",
+  "computer_request_handoff": "Hand the desktop to a person",
+  "computer_wait_for_control": "Wait for the desktop back",
+  "computer_take_back_control": "Take the desktop back"
 }

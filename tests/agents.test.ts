@@ -406,6 +406,27 @@ describe("agent snapshots and fork", () => {
     expect(calls[0]?.body).toEqual({ name: "web-fork" });
   });
 
+  it("restore returns a handle to a new agent made from the snapshot", async () => {
+    const { neev, calls } = client([
+      json(201, agentData({ id: FORK_ID, status: "Provisioning" })),
+      json(200, agentData()),
+      json(201, agentData({ id: FORK_ID, status: "Provisioning" })),
+    ]);
+    const restored = await neev.agents.restore("ag-1", "snap-1", "web-restored");
+    expect(restored).toBeInstanceOf(Agent);
+    expect(restored.id).toBe(FORK_ID);
+    expect(restored.status).toBe("Provisioning");
+    expect(calls[0]?.method).toBe("POST");
+    expect(calls[0]?.url).toMatch(/\/agents\/ag-1\/snapshots\/snap-1\/restore$/);
+    expect(calls[0]?.body).toEqual({ name: "web-restored" });
+
+    const agent = await neev.agents.get("ag-1");
+    const again = await agent.restore("snap-1", "web-restored");
+    expect(again.id).toBe(FORK_ID);
+    expect(agent.id).toBe(agentData().id);
+    expect(calls[2]?.url).toMatch(new RegExp(`/agents/${agent.id}/snapshots/snap-1/restore$`));
+  });
+
   it("handle snapshot, snapshots and fork leave the source handle unchanged", async () => {
     const snap = snapshotData();
     const { neev, calls } = client([

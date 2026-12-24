@@ -1,7 +1,7 @@
 import type { Client } from "openapi-fetch";
 import type { RequestContext, Scope } from "../client.js";
 import { assertUpdateBody, withEgressConvenience } from "../egress.js";
-import { NeevError } from "../errors.js";
+import { APIConnectionError, NeevError } from "../errors.js";
 import type { paths } from "../generated/aiagent.js";
 import { ensureOk, unwrap } from "../http.js";
 import { exposePortBody, waitForPreviewUrl } from "../preview.js";
@@ -14,6 +14,7 @@ import type {
   AuditTrail,
   CreateSandboxParams,
   CreateSnapshotParams,
+  HandoffData,
   OnIdleAction,
   SandboxData,
   SandboxLabels,
@@ -45,6 +46,16 @@ const KEEPALIVE =
   "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/keepalive";
 const TIMEOUT = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/timeout";
 const AUDIT = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/audit";
+const HANDOFFS = "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs";
+const HANDOFF =
+  "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}";
+const HANDOFF_WAIT =
+  "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/wait";
+const HANDOFF_CANCEL =
+  "/api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/cancel";
+// The longest the server holds one handoff wait call, in seconds.
+const MAX_HANDOFF_WAIT_S = 25;
+const DEFAULT_HANDOFF_WAIT_S = 20;
 
 // The fields an in-place sandbox update can carry; at least one must be set.
 const SANDBOX_UPDATE_FIELDS = [
@@ -141,6 +152,23 @@ export function checkSnapshotWait({
       `waitForSnapshot: pollIntervalMs must be a positive, finite number (got ${pollIntervalMs}).`,
     );
   }
+}
+
+// What a person handed the desktop is asked to do, and for how long the link works.
+export interface HandoffParams {
+  // Shown to the person as plain text; 1 to 500 characters. Never put a secret here.
+  message: string;
+  // How long the link works, 60 to 86400 seconds. Defaults to 1800.
+  timeoutSeconds?: number;
+}
+
+// How long waitForHandoff waits for the person to hand the desktop back.
+export interface HandoffWaitOptions {
+  // Give up after this many milliseconds and return the handoff, `released` still false.
+  // By default it waits until the handoff ends, which it does by `expires_at` at the latest.
+  timeoutMs?: number;
+  // Aborts the wait.
+  signal?: AbortSignal;
 }
 
 // The time-window fields of a metrics read; shared by the resource method and the
@@ -465,6 +493,77 @@ export class Sandboxes {
       params: { path: { org_id: orgId, project_id: projectId, snapshot_id: snapshotId } },
     });
     return unwrap<SnapshotData>(res);
+  }
+
+  // Hands the sandbox's desktop to a person and returns the handoff with its `url`, the only
+  // time the link is returned. Until the handoff ends, computer calls are refused with a
+  // 409; wait for it with waitForHandoff.
+  async createHandoff(id: string, params: HandoffParams, scope?: Scope): Promise<HandoffData> {
+    const { orgId, projectId } = this.ctx.resolveScope(scope);
+    const res = await this.api.POST(HANDOFFS, {
+      params: { path: { org_id: orgId, project_id: projectId, sandbox_id: id } },
+      body: { message: params.message, timeout_seconds: params.timeoutSeconds },
+    });
+    return unwrap<HandoffData>(res);
+  }
+
+  // Returns a handoff, without its link.
+  async getHandoff(id: string, handoffId: string, scope?: Scope): Promise<HandoffData> {
+    const { orgId, projectId } = this.ctx.resolveScope(scope);
+    const res = await this.api.GET(HANDOFF, {
+      params: {
+        path: { org_id: orgId, project_id: projectId, sandbox_id: id, handoff_id: handoffId },
+      },
+    });
+    return unwrap<HandoffData>(res);
+  }
+
+  // Waits for the person to hand the desktop back and returns the handoff once `released`
+  // is true. With timeoutMs it may return earlier, with `released` still false.
+  async waitForHandoff(
+    id: string,
+    handoffId: string,
+    options: HandoffWaitOptions = {},
+    scope?: Scope,
+  ): Promise<HandoffData> {
+    const { timeoutMs, signal } = options;
+    if (timeoutMs !== undefined && (!Number.isFinite(timeoutMs) || timeoutMs < 0)) {
+      throw new NeevError(
+        `waitForHandoff: timeoutMs must be a non-negative, finite number (got ${timeoutMs}).`,
+      );
+    }
+    const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
+    const { orgId, projectId } = this.ctx.resolveScope(scope);
+    while (true) {
+      if (signal?.aborted)
+        throw new APIConnectionError("waitForHandoff was aborted", signal.reason);
+      const left = deadline === undefined ? undefined : deadline - Date.now();
+      const waitS =
+        left === undefined
+          ? DEFAULT_HANDOFF_WAIT_S
+          : Math.max(1, Math.min(MAX_HANDOFF_WAIT_S, Math.ceil(left / 1000)));
+      const res = await this.api.GET(HANDOFF_WAIT, {
+        params: {
+          path: { org_id: orgId, project_id: projectId, sandbox_id: id, handoff_id: handoffId },
+          query: { timeout_seconds: waitS },
+        },
+        signal,
+      });
+      const handoff = unwrap<HandoffData>(res);
+      if (handoff.released || (deadline !== undefined && Date.now() >= deadline)) return handoff;
+    }
+  }
+
+  // Ends a handoff and takes the desktop back; the link stops working. A handoff that has
+  // already ended is returned unchanged. While `released` is false, wait with waitForHandoff.
+  async cancelHandoff(id: string, handoffId: string, scope?: Scope): Promise<HandoffData> {
+    const { orgId, projectId } = this.ctx.resolveScope(scope);
+    const res = await this.api.POST(HANDOFF_CANCEL, {
+      params: {
+        path: { org_id: orgId, project_id: projectId, sandbox_id: id, handoff_id: handoffId },
+      },
+    });
+    return unwrap<HandoffData>(res);
   }
 
   // Polls a snapshot until it finishes capturing, returning the Ready snapshot.

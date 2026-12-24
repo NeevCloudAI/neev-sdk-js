@@ -41,7 +41,7 @@ parameters, call(args) }` per enabled tool. Opt-in tools stay off unless you ena
 | `expose_port` | `allowPreview: true` |
 | `checkpoint`, `rollback` | `allowRollback: true` |
 | `start_process`, `read_process_output`, `stop_process`, `list_processes` | `allowProcesses: true` |
-| `computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_cursor_position`, `computer_windows` | `SandboxTools.create`, on a sandbox with a desktop |
+| `computer_screenshot`, `computer_click`, `computer_type`, `computer_key`, `computer_cursor_position`, `computer_windows`, `computer_request_handoff`, `computer_wait_for_control`, `computer_take_back_control` | `SandboxTools.create`, on a sandbox with a desktop |
 
 Every tool resolves to a plain object for the model to read. A mistake the model can fix,
 such as a missing argument, a path that doesn't exist, an unknown or disabled tool, or a
@@ -55,7 +55,7 @@ See [`agent-tools.ts`](../examples/agent-tools.ts) · [reference](./api-referenc
 
 On a sandbox created with `desktop: { enabled: true }`, the model can see and drive the
 desktop. Build the tools with `await SandboxTools.create(sandbox, options)` instead of
-`new`: it asks the sandbox whether it has a desktop and, if so, adds six tools.
+`new`: it asks the sandbox whether it has a desktop and, if so, adds nine tools.
 `new SandboxTools()` can't ask, so it never adds them, and neither does `create` when the
 sandbox has no desktop or the check fails.
 
@@ -67,6 +67,9 @@ sandbox has no desktop or the check fails.
 | `computer_key` | Presses a key or combination, such as `enter` or `ctrl+l`; `screenshot_after` is optional |
 | `computer_cursor_position` | Returns where the pointer is, in screenshot and display pixels |
 | `computer_windows` | Lists the windows with their title, position, size and focus |
+| `computer_request_handoff` | Hands the desktop to a person for a step the model can't do; returns the `url` to give them |
+| `computer_wait_for_control` | Waits up to `timeout_seconds` (1 to 25, default 20) for the desktop back; call again while `released` is `false` |
+| `computer_take_back_control` | Ends a handoff early and takes the desktop back |
 
 ```ts
 const tools = await SandboxTools.create(sandbox);

@@ -181,6 +181,12 @@ export class Agent {
     return this.agents.fork(this.id, name, this.scope);
   }
 
+  // Restores one of this agent's snapshots into a new agent and returns its handle,
+  // which is Provisioning until ready. This agent is not changed.
+  async restore(snapshotId: string, name: string): Promise<Agent> {
+    return this.agents.restore(this.id, snapshotId, name, this.scope);
+  }
+
   // Exposes a port and returns its public preview URL, by default waiting until the
   // URL is reachable. Pass `slug` to choose or rotate the URL's slug.
   async getUrl(options: { port: number } & GetPortUrlOptions): Promise<string> {

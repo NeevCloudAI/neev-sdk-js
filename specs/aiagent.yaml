@@ -1402,6 +1402,119 @@ paths:
         "409": {$ref: '#/components/responses/Conflict'}
         "425": {$ref: '#/components/responses/TooEarly'}
         "500": {$ref: '#/components/responses/InternalServerError'}
+  /api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs:
+    post:
+      tags: [Sandboxes]
+      summary: Hand the desktop to a person
+      description: |
+        Returns a link that lets anyone who opens it, account or not, drive the
+        sandbox's desktop until they press Done or the handoff ends. While a person
+        has control, mouse, keyboard, screenshot, pointer-position and window-list
+        calls are refused with `409`. Wait for the end with `waitSandboxHandoff`. A
+        paused sandbox resumes when the link is opened.
+      operationId: createSandboxHandoff
+      parameters:
+        - { $ref: '#/components/parameters/OrgID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/SandboxID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateSandboxHandoffRequest' }
+      responses:
+        "201":
+          description: Handoff started; send `url` to the person.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandboxHandoff' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "412": { $ref: '#/components/responses/PreconditionFailed' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+        "503": { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}:
+    get:
+      tags: [Sandboxes]
+      summary: Get a handoff
+      description: Returns the handoff without its link.
+      operationId: getSandboxHandoff
+      parameters:
+        - { $ref: '#/components/parameters/OrgID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/SandboxID' }
+        - { $ref: '#/components/parameters/HandoffID' }
+      responses:
+        "200":
+          description: The handoff.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandboxHandoff' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/wait:
+    get:
+      tags: [Sandboxes]
+      summary: Wait for a handoff to end
+      description: |
+        Returns once the handoff has ended and the desktop takes input again, or when
+        `timeout_seconds` passes, with the handoff either way. Call it again while
+        `released` is `false`.
+      operationId: waitSandboxHandoff
+      parameters:
+        - { $ref: '#/components/parameters/OrgID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/SandboxID' }
+        - { $ref: '#/components/parameters/HandoffID' }
+        - name: timeout_seconds
+          in: query
+          required: false
+          description: Longest wait, in seconds.
+          schema: { type: integer, minimum: 1, maximum: 25, default: 20 }
+      responses:
+        "200":
+          description: The handoff, ended or still active.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandboxHandoff' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
+  /api/v1beta1/orgs/{org_id}/projects/{project_id}/sandboxes/{sandbox_id}/handoffs/{handoff_id}/cancel:
+    post:
+      tags: [Sandboxes]
+      summary: Take the desktop back
+      description: |
+        Ends the handoff and returns control of the desktop; the link stops working.
+        A handoff that has already ended is returned unchanged. When `released` is
+        `false`, input is not accepted yet; wait with `waitSandboxHandoff`.
+      operationId: cancelSandboxHandoff
+      parameters:
+        - { $ref: '#/components/parameters/OrgID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/SandboxID' }
+        - { $ref: '#/components/parameters/HandoffID' }
+      responses:
+        "200":
+          description: The handoff after the call.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SandboxHandoff' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
   /api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots:
     post:
       tags: [Agents]
@@ -1810,6 +1923,40 @@ paths:
         "403": {$ref: '#/components/responses/Forbidden'}
         "404": {$ref: '#/components/responses/NotFound'}
         "500": {$ref: '#/components/responses/InternalServerError'}
+  /api/v1beta1/orgs/{org_id}/projects/{project_id}/agents/{agent_id}/snapshots/{snapshot_id}/restore:
+    post:
+      tags: [Snapshots]
+      summary: Restore an agent snapshot into a new agent
+      description: |
+        Creates a new agent from one of this agent's Ready snapshots, with the
+        source's template and configuration and its own gateway token. The new
+        agent starts with the snapshot's files and memory; the source agent is
+        not changed. The new agent is Provisioning until it is ready to use;
+        poll it until its status is Ready. Returns the new agent.
+      operationId: restoreAgentSnapshot
+      parameters:
+        - { $ref: '#/components/parameters/OrgID' }
+        - { $ref: '#/components/parameters/ProjectID' }
+        - { $ref: '#/components/parameters/AgentID' }
+        - { $ref: '#/components/parameters/SnapshotID' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/RestoreAgentSnapshotRequest' }
+      responses:
+        "201":
+          description: New agent restored from the snapshot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Agent' }
+        "400": { $ref: '#/components/responses/BadRequest' }
+        "401": { $ref: '#/components/responses/Unauthorized' }
+        "403": { $ref: '#/components/responses/Forbidden' }
+        "404": { $ref: '#/components/responses/NotFound' }
+        "409": { $ref: '#/components/responses/Conflict' }
+        "500": { $ref: '#/components/responses/InternalServerError' }
+
 components:
   securitySchemes:
     BearerAuth:
@@ -1886,6 +2033,12 @@ components:
       description: >-
         The agent's id, or its name. A name identifies a single agent because names are unique within a project. A name formatted as a UUID is read as an id, so agent names may not be formatted that way.
       schema: {type: string}
+    HandoffID:
+      name: handoff_id
+      in: path
+      required: true
+      description: The handoff's id.
+      schema: { type: string, format: uuid }
     AuditFrom:
       name: from
       in: query
@@ -1997,6 +2150,11 @@ components:
       content:
         application/json:
           schema: {$ref: '#/components/schemas/ErrorResponse'}
+    PreconditionFailed:
+      description: The resource is not in a state that allows this call.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ErrorResponse' }
   schemas:
     ErrorResponse:
       type: object
@@ -2036,6 +2194,10 @@ components:
             - kyc_verification_required_by_owner
             - sandbox_quota_exceeded
             - agent_quota_exceeded
+            - precondition_failed
+            - handoff_active
+            - gone
+            - not_supported
         scope:
           type: string
           description: |
@@ -2215,6 +2377,67 @@ components:
           type: boolean
           description: Whether the sandbox has a desktop.
       example: {enabled: true}
+
+    CreateSandboxHandoffRequest:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+          description: What the person should do, shown to them on the handoff page.
+        timeout_seconds:
+          type: integer
+          minimum: 60
+          maximum: 86400
+          default: 1800
+          description: How long the link works, in seconds.
+
+    SandboxHandoffStatus:
+      type: string
+      description: |
+        `active` while the person has control; `done` when they finished, `cancelled`
+        when it was taken back, `expired` when it timed out.
+      enum: [active, done, cancelled, expired]
+
+    SandboxHandoff:
+      type: object
+      required: [id, status, message, expires_at, created_at, released]
+      properties:
+        id:         { type: string, format: uuid, description: "Handoff id." }
+        url:
+          type: string
+          description: |
+            Link to send to the person. Returned only when the handoff is created; it
+            stops working when the handoff ends.
+        status:     { $ref: '#/components/schemas/SandboxHandoffStatus' }
+        message:    { type: string, description: "What the person was asked to do." }
+        expires_at: { type: string, format: date-time, description: "When control returns if the person has not finished." }
+        created_at: { type: string, format: date-time, description: "When the handoff started." }
+        ended_at:   { type: string, format: date-time, description: "When the handoff ended; absent while it is active." }
+        released:
+          type: boolean
+          description: |
+            `true` once the handoff has ended and the desktop takes input again.
+
+    RestoreAgentSnapshotRequest:
+      type: object
+      required: [name]
+      description: Body for POST .../agents/{id}/snapshots/{snapshot_id}/restore.
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 63
+          pattern: '^[a-z]([-a-z0-9]*[a-z0-9])?$'
+          description: |
+            Name for the new agent. Must be unique within the project, and a
+            valid DNS name: lowercase alphanumeric characters or '-', starting
+            with a letter, ending with an alphanumeric, max 63 characters. It may
+            not be formatted as a UUID, because an agent can also be addressed by
+            name and such a name would be read as an id.
+          example: my-agent-restored
     CreateSandboxRequest:
       type: object
       properties:
