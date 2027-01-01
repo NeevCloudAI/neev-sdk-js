@@ -2448,8 +2448,8 @@ components:
           pattern: '^[a-z]([-a-z0-9]*[a-z0-9])?$'
           x-go-type-skip-optional-pointer: true
           description: |
-            Sandbox name. Optional — when omitted, the server generates one (a
-            "sandbox-" prefix plus a short random suffix). When provided, must be
+            Sandbox name. Optional — when omitted, the server generates one (an
+            "sbx-" prefix plus a short random suffix). When provided, must be
             a valid DNS name: lowercase alphanumeric characters or '-', starting
             with a letter, ending with an alphanumeric, max 63 characters. It may
             not be formatted as a UUID, because a sandbox can also be addressed by
